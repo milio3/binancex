@@ -1,0 +1,33 @@
+# Entornos y secretos
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Datos persistentes locales, bóveda cruda y exportaciones
+data/
+*.db
+*.db-wal
+*.db-shm
+*.tar.gz
+*.zip
+*.xlsx
+
+# Python / uv / pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# IDEs / SO
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
