@@ -1,0 +1,351 @@
+"""Motor fiscal AEAT con método FIFO estricto por activo homogéneo y cálculo en EUR."""
+
+from collections import defaultdict, deque
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.models.fiscal import LoteFifo, TransmisionFifo
+from app.models.transacciones import TransaccionUnificada
+
+DOS_DECIMALES = Decimal("0.01")
+OCHO_DECIMALES = Decimal("0.00000001")
+
+
+def _q2(valor: Decimal) -> Decimal:
+    return valor.quantize(DOS_DECIMALES)
+
+
+def _q8(valor: Decimal) -> Decimal:
+    return valor.quantize(OCHO_DECIMALES)
+
+
+def _crear_lote(
+    db: Session,
+    colas: dict[str, deque[LoteFifo]],
+    moneda: str,
+    tx_id: int,
+    fecha_utc: datetime,
+    cantidad: Decimal,
+    coste_total_eur: Decimal,
+    origen_tipo: str,
+) -> None:
+    if cantidad <= 0 or moneda == "EUR":
+        return
+    coste_unitario = coste_total_eur / cantidad if cantidad > 0 else Decimal("0")
+    lote = LoteFifo(
+        moneda=moneda,
+        transaccion_origen_id=tx_id,
+        fecha_adquisicion_utc=fecha_utc,
+        cantidad_inicial=cantidad,
+        cantidad_disponible=cantidad,
+        coste_unitario_eur=_q8(coste_unitario),
+        coste_total_eur=_q8(coste_total_eur),
+        origen_tipo=origen_tipo,
+    )
+    db.add(lote)
+    db.flush()
+    colas[moneda].append(lote)
+
+
+def _consumir_fifo(
+    db: Session,
+    colas: dict[str, deque[LoteFifo]],
+    tx: TransaccionUnificada,
+    moneda: str,
+    cantidad_a_consumir: Decimal,
+    valor_transmision_total_eur: Decimal,
+    rol: str,
+) -> list[TransmisionFifo]:
+    """Consume la cantidad solicitada en orden FIFO estricto registrando cada lote."""
+    if cantidad_a_consumir <= 0 or moneda == "EUR":
+        return []
+
+    cola = colas[moneda]
+    pendiente = cantidad_a_consumir
+    transmisiones: list[TransmisionFifo] = []
+
+    while pendiente > Decimal("0") and cola:
+        lote = cola[0]
+        disponible = lote.cantidad_disponible
+        if disponible <= Decimal("0"):
+            cola.popleft()
+            continue
+
+        consumido = min(pendiente, disponible)
+        proporcion_tx = consumido / cantidad_a_consumir
+        valor_parte_eur = valor_transmision_total_eur * proporcion_tx
+
+        if consumido == lote.cantidad_inicial:
+            coste_parte_eur = lote.coste_total_eur
+        else:
+            coste_parte_eur = consumido * lote.coste_unitario_eur
+
+        ganancia = Decimal("0") if rol == "COMISION_RETIRO_RED" else (valor_parte_eur - coste_parte_eur)
+        dias = max((tx.fecha_utc.date() - lote.fecha_adquisicion_utc.date()).days, 0)
+
+        lote.cantidad_disponible = disponible - consumido
+        if lote.cantidad_disponible <= Decimal("0"):
+            lote.cantidad_disponible = Decimal("0")
+            cola.popleft()
+
+        reg = TransmisionFifo(
+            transaccion_id=tx.id,
+            lote_id=lote.id,
+            anio_fiscal=tx.anio_fiscal,
+            moneda=moneda,
+            rol=rol,
+            fecha_adquisicion_utc=lote.fecha_adquisicion_utc,
+            fecha_transmision_utc=tx.fecha_utc,
+            dias_tenencia=dias,
+            cantidad_consumida=consumido,
+            valor_transmision_eur=_q8(valor_parte_eur),
+            coste_adquisicion_eur=_q8(coste_parte_eur),
+            ganancia_perdida_eur=_q8(ganancia),
+            es_hueco_fifo=False,
+        )
+        db.add(reg)
+        transmisiones.append(reg)
+        pendiente -= consumido
+
+    if pendiente > Decimal("0.00000001"):
+        proporcion_hueco = pendiente / cantidad_a_consumir
+        valor_hueco_eur = valor_transmision_total_eur * proporcion_hueco
+        reg_hueco = TransmisionFifo(
+            transaccion_id=tx.id,
+            lote_id=None,
+            anio_fiscal=tx.anio_fiscal,
+            moneda=moneda,
+            rol=rol,
+            fecha_adquisicion_utc=tx.fecha_utc,
+            fecha_transmision_utc=tx.fecha_utc,
+            dias_tenencia=0,
+            cantidad_consumida=pendiente,
+            valor_transmision_eur=_q8(valor_hueco_eur),
+            coste_adquisicion_eur=Decimal("0"),
+            ganancia_perdida_eur=_q8(valor_hueco_eur),
+            es_hueco_fifo=True,
+        )
+        db.add(reg_hueco)
+        transmisiones.append(reg_hueco)
+
+    return transmisiones
+
+
+def recalcular_fiscal_fifo(db: Session) -> dict[str, object]:
+    """Recalcula íntegramente las colas FIFO AEAT sobre todo el Libro Maestro."""
+    db.execute(delete(TransmisionFifo))
+    db.execute(delete(LoteFifo))
+    db.flush()
+
+    transacciones = db.scalars(
+        select(TransaccionUnificada).order_by(TransaccionUnificada.fecha_utc.asc(), TransaccionUnificada.id.asc())
+    ).all()
+
+    colas: dict[str, deque[LoteFifo]] = defaultdict(deque)
+    total_transmisiones = 0
+    huecos = 0
+
+    for tx in transacciones:
+        valor_op = tx.valor_eur_operacion or Decimal("0")
+        valor_fee = tx.valor_eur_comision or Decimal("0")
+        m_in = tx.moneda_entrada
+        c_in = tx.cantidad_entrada or Decimal("0")
+        m_out = tx.moneda_salida
+        c_out = tx.cantidad_salida or Decimal("0")
+        m_fee = tx.moneda_comision
+        c_fee = tx.cantidad_comision or Decimal("0")
+
+        if tx.tipo_evento in {"DEPOSITO_FIAT", "RETIRO_FIAT", "MOVIMIENTO_INTERNO", "AJUSTE_OTRO"}:
+            continue
+
+        # 1. Ingresos pasivos o reembolsos (crean lote FIFO por su valor de mercado en EUR)
+        if tx.tipo_evento in {"INGRESO_EARN", "INGRESO_AIRDROP", "REEMBOLSO_FEE"}:
+            if m_in and c_in > 0:
+                _crear_lote(db, colas, m_in, tx.id, tx.fecha_utc, c_in, valor_op, tx.tipo_evento)
+            continue
+
+        # 2. Depósito cripto externo
+        if tx.tipo_evento == "DEPOSITO_CRIPTO":
+            if m_in and c_in > 0:
+                _crear_lote(db, colas, m_in, tx.id, tx.fecha_utc, c_in, valor_op, "DEPOSITO_CRIPTO")
+            continue
+
+        # 3. Retiro cripto
+        if tx.tipo_evento == "RETIRO_CRIPTO":
+            if tx.es_traspaso_propio:
+                # Se conservan los lotes principales vivos y se descuenta solo la comisión de red
+                if m_fee and c_fee > 0 and m_fee != "EUR":
+                    generadas = _consumir_fifo(
+                        db,
+                        colas,
+                        tx,
+                        moneda=m_fee,
+                        cantidad_a_consumir=c_fee,
+                        valor_transmision_total_eur=Decimal("0"),
+                        rol="COMISION_RETIRO_RED",
+                    )
+                    total_transmisiones += len(generadas)
+                    huecos += sum(1 for g in generadas if g.es_hueco_fifo)
+            else:
+                # Retiro marcado como disposición gravable (ej. pago a tercero)
+                if m_out and c_out > 0:
+                    generadas = _consumir_fifo(
+                        db,
+                        colas,
+                        tx,
+                        moneda=m_out,
+                        cantidad_a_consumir=c_out,
+                        valor_transmision_total_eur=max(valor_op - valor_fee, Decimal("0")),
+                        rol="PRINCIPAL",
+                    )
+                    total_transmisiones += len(generadas)
+                    huecos += sum(1 for g in generadas if g.es_hueco_fifo)
+            continue
+
+        # 4. Compra cripto con EUR
+        if tx.tipo_evento == "COMPRA":
+            fee_tercera_moneda = bool(m_fee and c_fee > 0 and m_fee not in {"EUR", m_in})
+            if fee_tercera_moneda and m_fee is not None:
+                generadas_fee = _consumir_fifo(
+                    db,
+                    colas,
+                    tx,
+                    moneda=m_fee,
+                    cantidad_a_consumir=c_fee,
+                    valor_transmision_total_eur=valor_fee,
+                    rol="COMISION_TERCERA_MONEDA",
+                )
+                total_transmisiones += len(generadas_fee)
+                huecos += sum(1 for g in generadas_fee if g.es_hueco_fifo)
+
+            if m_in and c_in > 0:
+                cantidad_neta = c_in - c_fee if (m_fee == m_in and c_fee > 0) else c_in
+                coste_total = valor_op if m_fee == m_in else valor_op + valor_fee
+                _crear_lote(db, colas, m_in, tx.id, tx.fecha_utc, cantidad_neta, coste_total, "COMPRA")
+            continue
+
+        # 5. Venta cripto a EUR
+        if tx.tipo_evento == "VENTA":
+            fee_tercera_moneda = bool(m_fee and c_fee > 0 and m_fee not in {"EUR", m_out})
+            if fee_tercera_moneda and m_fee is not None:
+                generadas_fee = _consumir_fifo(
+                    db,
+                    colas,
+                    tx,
+                    moneda=m_fee,
+                    cantidad_a_consumir=c_fee,
+                    valor_transmision_total_eur=valor_fee,
+                    rol="COMISION_TERCERA_MONEDA",
+                )
+                total_transmisiones += len(generadas_fee)
+                huecos += sum(1 for g in generadas_fee if g.es_hueco_fifo)
+
+            if m_out and c_out > 0:
+                # Si la comisión ya se restó de la entrada en EUR, valor_op es bruto y restamos valor_fee
+                valor_neto = max(valor_op - valor_fee, Decimal("0"))
+                generadas = _consumir_fifo(
+                    db,
+                    colas,
+                    tx,
+                    moneda=m_out,
+                    cantidad_a_consumir=c_out,
+                    valor_transmision_total_eur=valor_neto,
+                    rol="PRINCIPAL",
+                )
+                total_transmisiones += len(generadas)
+                huecos += sum(1 for g in generadas if g.es_hueco_fifo)
+            continue
+
+        # 6. Permuta cripto-cripto o conversión de polvo a BNB
+        if tx.tipo_evento in {"PERMUTA", "CONVERSION_POLVO"}:
+            fee_tercera = bool(m_fee and c_fee > 0 and m_fee not in {"EUR", m_in, m_out})
+            if fee_tercera and m_fee is not None:
+                generadas_fee = _consumir_fifo(
+                    db,
+                    colas,
+                    tx,
+                    moneda=m_fee,
+                    cantidad_a_consumir=c_fee,
+                    valor_transmision_total_eur=valor_fee,
+                    rol="COMISION_TERCERA_MONEDA",
+                )
+                total_transmisiones += len(generadas_fee)
+                huecos += sum(1 for g in generadas_fee if g.es_hueco_fifo)
+
+            if m_out and c_out > 0:
+                valor_tx_salida = max(valor_op - (valor_fee if m_fee == m_out else Decimal("0")), Decimal("0"))
+                generadas = _consumir_fifo(
+                    db,
+                    colas,
+                    tx,
+                    moneda=m_out,
+                    cantidad_a_consumir=c_out,
+                    valor_transmision_total_eur=valor_tx_salida,
+                    rol="PRINCIPAL",
+                )
+                total_transmisiones += len(generadas)
+                huecos += sum(1 for g in generadas if g.es_hueco_fifo)
+
+            if m_in and c_in > 0:
+                cantidad_neta_in = c_in - c_fee if (m_fee == m_in and c_fee > 0) else c_in
+                coste_lote_in = valor_op if m_fee == m_in else valor_op + (valor_fee if fee_tercera else Decimal("0"))
+                _crear_lote(db, colas, m_in, tx.id, tx.fecha_utc, cantidad_neta_in, coste_lote_in, tx.tipo_evento)
+
+    db.commit()
+    return {
+        "total_transacciones_evaluadas": len(transacciones),
+        "total_transmisiones_fifo": total_transmisiones,
+        "huecos_fifo": huecos,
+    }
+
+
+def obtener_resumen_fiscal_anual(db: Session, anio: int | None = None) -> dict[str, object]:
+    """Agrega métricas fiscales AEAT para un año concreto o el histórico completo."""
+    q_tx = select(TransaccionUnificada)
+    q_tr = select(TransmisionFifo)
+    if anio is not None:
+        q_tx = q_tx.where(TransaccionUnificada.anio_fiscal == anio)
+        q_tr = q_tr.where(TransmisionFifo.anio_fiscal == anio)
+
+    txs = db.scalars(q_tx).all()
+    trs = db.scalars(q_tr).all()
+
+    valor_tx = sum((t.valor_transmision_eur for t in trs), Decimal("0"))
+    coste_tx = sum((t.coste_adquisicion_eur for t in trs), Decimal("0"))
+    ganancia_neta = sum((t.ganancia_perdida_eur for t in trs), Decimal("0"))
+    ganancias_brutas = sum((t.ganancia_perdida_eur for t in trs if t.ganancia_perdida_eur > 0), Decimal("0"))
+    perdidas_brutas = sum((t.ganancia_perdida_eur for t in trs if t.ganancia_perdida_eur < 0), Decimal("0"))
+    huecos = sum(1 for t in trs if t.es_hueco_fifo)
+
+    ingresos_earn = sum(
+        ((tx.valor_eur_operacion or Decimal("0")) for tx in txs if tx.tipo_evento == "INGRESO_EARN"),
+        Decimal("0"),
+    )
+    ingresos_airdrops = sum(
+        ((tx.valor_eur_operacion or Decimal("0")) for tx in txs if tx.tipo_evento == "INGRESO_AIRDROP"),
+        Decimal("0"),
+    )
+    reembolsos = sum(
+        ((tx.valor_eur_operacion or Decimal("0")) for tx in txs if tx.tipo_evento == "REEMBOLSO_FEE"),
+        Decimal("0"),
+    )
+    comisiones = sum(((tx.valor_eur_comision or Decimal("0")) for tx in txs), Decimal("0"))
+
+    return {
+        "anio": anio,
+        "total_transacciones": len(txs),
+        "total_transmisiones_fifo": len(trs),
+        "valor_transmision_total_eur": _q2(valor_tx),
+        "coste_adquisicion_total_eur": _q2(coste_tx),
+        "ganancia_patrimonial_neta_eur": _q2(ganancia_neta),
+        "ganancias_brutas_eur": _q2(ganancias_brutas),
+        "perdidas_brutas_eur": _q2(perdidas_brutas),
+        "ingresos_earn_eur": _q2(ingresos_earn),
+        "ingresos_airdrops_otros_eur": _q2(ingresos_airdrops),
+        "reembolsos_fee_eur": _q2(reembolsos),
+        "comisiones_totales_eur": _q2(comisiones),
+        "huecos_fifo_detectados": huecos,
+    }

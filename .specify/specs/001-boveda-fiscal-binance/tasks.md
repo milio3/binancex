@@ -6,9 +6,9 @@
 - [x] **[T004]** Implementar `app/services/boveda_documental.py` con almacenamiento inmutable y manifiesto `SHA-256`.
 - [x] **[T005]** Implementar `app/services/cliente_binance.py` y `app/services/sincronizador_api.py` (firma HMAC, control de peso, paginación `fromId=0` y ventanas temporales).
 - [x] **[T006]** Implementar `app/services/importador_csv.py` (lector `.tar.gz`/`.zip`/`.csv` y agrupador determinista del Libro Mayor) + tests unitarios.
-- [ ] **[T007]** Implementar `app/services/reconciliador.py` (cruce API vs CSV sin duplicados y auditoría de saldos) + tests con `MockTransport`.
-- [ ] **[T008]** Implementar `app/services/cotizador_eur.py` (caché local, Binance Klines EUR/USDT/BTC y fallback BCE) + tests unitarios.
-- [ ] **[T009]** Implementar `app/services/motor_fiscal_fifo.py` (colas FIFO estrictas AEAT, permutas, comisiones en tercera moneda, Earn/Airdrops y lotes vivos) + tests matemáticos exhaustivos.
+- [x] **[T007]** Implementar `app/services/reconciliador.py` (cruce API vs CSV sin duplicados y auditoría de saldos) + tests con `MockTransport`.
+- [x] **[T008]** Implementar `app/services/cotizador_eur.py` (caché local, Binance Klines EUR/USDT/BTC y fallback BCE) + tests unitarios.
+- [x] **[T009]** Implementar `app/services/motor_fiscal_fifo.py` (colas FIFO estrictas AEAT, permutas, comisiones en tercera moneda, Earn/Airdrops y lotes vivos) + tests matemáticos exhaustivos.
 - [ ] **[T010]** Implementar `app/services/exportador_informes.py` (Suite de 10 informes en `.xlsx` multi-hoja, `.csv` UTF-8 e `.html` imprimible).
 - [ ] **[T011]** Implementar `app/cli.py` compartiendo los servicios del backend.
 - [ ] **[T012]** Implementar `app/main.py`, `app/api/health.py` y `app/api/v1/` (ingesta, transacciones, informes, auditoría).
