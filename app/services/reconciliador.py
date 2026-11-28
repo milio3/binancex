@@ -190,10 +190,22 @@ def _normalizar_evento_api(evento: EventoApiCrudo) -> list[_CandidatoTransaccion
         fee = _dec(datos.get("transactionFee"))
         if cantidad <= 0:
             return []
+        fecha_retiro = evento.fecha_utc
+        for campo_t in ("completeTime", "applyTime"):
+            val_t = datos.get(campo_t)
+            if isinstance(val_t, str) and val_t.strip():
+                for fmt_t in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+                    try:
+                        fecha_retiro = datetime.strptime(val_t.strip()[:19], fmt_t)
+                        break
+                    except ValueError:
+                        continue
+                if fecha_retiro != evento.fecha_utc:
+                    break
         return [
             _CandidatoTransaccion(
                 clave_idempotencia=evento.clave_unica_nativa,
-                fecha_utc=evento.fecha_utc,
+                fecha_utc=fecha_retiro,
                 tipo_evento="RETIRO_CRIPTO",
                 categoria_origen="Retiro Cripto API",
                 moneda_salida=moneda,
@@ -361,26 +373,47 @@ def _normalizar_grupo_csv(id_grupo: str, filas: list[ApunteCsvMayor]) -> list[_C
     op_principal = filas[0].operacion.strip()
     op_lower = op_principal.lower()
 
-    # 1. Conversión de polvo multi-fila (N salidas -> 1 BNB positivo)
+    # 1. Conversión de polvo multi-fila (N salidas -> 1 BNB positivo, o patas en segundos distintos)
     if op_lower == "small assets exchange bnb":
         positivos_bnb = sum((f.variacion for f in filas if f.moneda == "BNB" and f.variacion > 0), Decimal("0"))
         salidas = [f for f in filas if f.variacion < 0]
-        if not salidas or positivos_bnb <= 0:
+        if not salidas and positivos_bnb > 0:
+            return [
+                _CandidatoTransaccion(
+                    clave_idempotencia=f"CSV:{id_grupo}:BNB:0",
+                    fecha_utc=fecha,
+                    tipo_evento="CONVERSION_POLVO",
+                    categoria_origen=op_principal,
+                    moneda_entrada="BNB",
+                    cantidad_entrada=positivos_bnb,
+                    origen_dato="SOLO_CSV",
+                    es_traspaso_propio=False,
+                    notas=filas[0].observacion,
+                )
+            ]
+        if not salidas:
             return []
-        reparto_base = positivos_bnb / Decimal(len(salidas))
+        reparto_base = positivos_bnb / Decimal(len(salidas)) if positivos_bnb > 0 else Decimal("0")
         repartido = Decimal("0")
         resultados: list[_CandidatoTransaccion] = []
         for idx, f_sal in enumerate(salidas):
-            bnb_asignado = positivos_bnb - repartido if idx == len(salidas) - 1 else reparto_base.quantize(Decimal("0.00000001"))
-            repartido += bnb_asignado
+            if positivos_bnb > 0:
+                bnb_asignado: Decimal | None = (
+                    positivos_bnb - repartido
+                    if idx == len(salidas) - 1
+                    else reparto_base.quantize(Decimal("0.00000001"))
+                )
+                repartido += bnb_asignado
+            else:
+                bnb_asignado = None
             resultados.append(
                 _CandidatoTransaccion(
                     clave_idempotencia=f"CSV:{id_grupo}:{f_sal.moneda}:{idx}",
                     fecha_utc=fecha,
                     tipo_evento="CONVERSION_POLVO",
                     categoria_origen=op_principal,
-                    moneda_entrada="BNB",
-                    cantidad_entrada=bnb_asignado,
+                    moneda_entrada="BNB" if bnb_asignado and bnb_asignado > 0 else None,
+                    cantidad_entrada=bnb_asignado if bnb_asignado and bnb_asignado > 0 else None,
                     moneda_salida=f_sal.moneda,
                     cantidad_salida=abs(f_sal.variacion),
                     origen_dato="SOLO_CSV",
@@ -390,9 +423,131 @@ def _normalizar_grupo_csv(id_grupo: str, filas: list[ApunteCsvMayor]) -> list[_C
             )
         return resultados
 
-    # 2. Movimientos internos entre cuentas de Binance (Spot <-> Earn <-> Funding)
+    # 2. Trade Spot, Convert, Leveraged Redemption o Token Swap agrupado
+    if id_grupo.startswith(("SPOT:", "CONVERT:")):
+        fees = [f for f in filas if "fee" in f.operacion.lower()]
+        no_fees = [f for f in filas if "fee" not in f.operacion.lower()]
+        entradas_por_moneda: dict[str, Decimal] = defaultdict(Decimal)
+        salidas_por_moneda: dict[str, Decimal] = defaultdict(Decimal)
+        fees_por_moneda: dict[str, Decimal] = defaultdict(Decimal)
+        for f in no_fees:
+            if f.variacion > 0:
+                entradas_por_moneda[f.moneda] += f.variacion
+            elif f.variacion < 0:
+                salidas_por_moneda[f.moneda] += abs(f.variacion)
+        for f in fees:
+            if f.variacion < 0:
+                fees_por_moneda[f.moneda] += abs(f.variacion)
+            elif f.variacion > 0:
+                entradas_por_moneda[f.moneda] += f.variacion
+
+        notas_g = "; ".join(f.observacion for f in filas if f.observacion) or None
+        m_fee = next(iter(fees_por_moneda), None)
+        c_fee = fees_por_moneda[m_fee] if m_fee else None
+
+        # Lote multi-moneda en el mismo segundo (ej. 5 tokens -> BNB): repartir sin perder ninguna pata
+        if len(salidas_por_moneda) > 1 and len(entradas_por_moneda) <= 1 and len(fees_por_moneda) <= 1:
+            m_in_u = next(iter(entradas_por_moneda), None)
+            c_in_tot = entradas_por_moneda[m_in_u] if m_in_u else Decimal("0")
+            sal_items = list(salidas_por_moneda.items())
+            base_in = (c_in_tot / Decimal(len(sal_items))) if c_in_tot > 0 else Decimal("0")
+            rep_in = Decimal("0")
+            cands_multi: list[_CandidatoTransaccion] = []
+            for idx_m, (m_s, c_s) in enumerate(sal_items):
+                if c_in_tot > 0:
+                    c_i = c_in_tot - rep_in if idx_m == len(sal_items) - 1 else base_in.quantize(Decimal("0.00000001"))
+                    rep_in += c_i
+                else:
+                    c_i = None
+                cands_multi.append(
+                    _CandidatoTransaccion(
+                        clave_idempotencia=f"CSV:{id_grupo}:{m_s}:{idx_m}",
+                        fecha_utc=fecha,
+                        tipo_evento="VENTA" if m_in_u == "EUR" else ("PERMUTA" if m_in_u else "AJUSTE_OTRO"),
+                        categoria_origen=op_principal,
+                        moneda_entrada=m_in_u if c_i and c_i > 0 else None,
+                        cantidad_entrada=c_i if c_i and c_i > 0 else None,
+                        moneda_salida=m_s,
+                        cantidad_salida=c_s,
+                        moneda_comision=m_fee if idx_m == 0 else None,
+                        cantidad_comision=c_fee if idx_m == 0 else None,
+                        origen_dato="SOLO_CSV",
+                        es_traspaso_propio=False,
+                        notas=notas_g,
+                    )
+                )
+            return cands_multi
+
+        if len(entradas_por_moneda) > 1 and len(salidas_por_moneda) <= 1 and len(fees_por_moneda) <= 1:
+            m_out_u = next(iter(salidas_por_moneda), None)
+            c_out_tot = salidas_por_moneda[m_out_u] if m_out_u else Decimal("0")
+            ent_items = list(entradas_por_moneda.items())
+            base_out = (c_out_tot / Decimal(len(ent_items))) if c_out_tot > 0 else Decimal("0")
+            rep_out = Decimal("0")
+            cands_multi_in: list[_CandidatoTransaccion] = []
+            for idx_m, (m_e, c_e) in enumerate(ent_items):
+                if c_out_tot > 0:
+                    c_o = c_out_tot - rep_out if idx_m == len(ent_items) - 1 else base_out.quantize(Decimal("0.00000001"))
+                    rep_out += c_o
+                else:
+                    c_o = None
+                cands_multi_in.append(
+                    _CandidatoTransaccion(
+                        clave_idempotencia=f"CSV:{id_grupo}:{m_e}:{idx_m}",
+                        fecha_utc=fecha,
+                        tipo_evento="COMPRA" if m_out_u == "EUR" else ("PERMUTA" if m_out_u else "AJUSTE_OTRO"),
+                        categoria_origen=op_principal,
+                        moneda_entrada=m_e,
+                        cantidad_entrada=c_e,
+                        moneda_salida=m_out_u if c_o and c_o > 0 else None,
+                        cantidad_salida=c_o if c_o and c_o > 0 else None,
+                        moneda_comision=m_fee if idx_m == 0 else None,
+                        cantidad_comision=c_fee if idx_m == 0 else None,
+                        origen_dato="SOLO_CSV",
+                        es_traspaso_propio=False,
+                        notas=notas_g,
+                    )
+                )
+            return cands_multi_in
+
+        m_in = next(iter(entradas_por_moneda), None)
+        c_in = entradas_por_moneda[m_in] if m_in else None
+        m_out = next(iter(salidas_por_moneda), None)
+        c_out = salidas_por_moneda[m_out] if m_out else None
+
+        if m_in and m_out and m_in == m_out:
+            tipo = "AJUSTE_OTRO"
+        elif m_out == "EUR" and m_in:
+            tipo = "COMPRA"
+        elif m_in == "EUR" and m_out:
+            tipo = "VENTA"
+        elif m_in and m_out:
+            tipo = "PERMUTA"
+        else:
+            tipo = "AJUSTE_OTRO"
+
+        return [
+            _CandidatoTransaccion(
+                clave_idempotencia=f"CSV:{id_grupo}",
+                fecha_utc=fecha,
+                tipo_evento=tipo,
+                categoria_origen=op_principal,
+                moneda_entrada=m_in,
+                cantidad_entrada=c_in,
+                moneda_salida=m_out,
+                cantidad_salida=c_out,
+                moneda_comision=m_fee,
+                cantidad_comision=c_fee,
+                origen_dato="SOLO_CSV",
+                es_traspaso_propio=False,
+                notas=notas_g,
+            )
+        ]
+
+    # 3. Movimientos internos entre cuentas de Binance (Spot <-> Earn <-> Funding <-> Strategy)
     ops_internas = {
         "transfer",
+        "staking purchase",
         "simple earn flexible subscription",
         "simple earn flexible redemption",
         "simple earn locked subscription",
@@ -432,53 +587,6 @@ def _normalizar_grupo_csv(id_grupo: str, filas: list[ApunteCsvMayor]) -> list[_C
             )
         ]
 
-    # 3. Trade Spot o Convert agrupado
-    if id_grupo.startswith(("SPOT:", "CONVERT:")):
-        fees = [f for f in filas if "fee" in f.operacion.lower()]
-        no_fees = [f for f in filas if "fee" not in f.operacion.lower()]
-        entradas_por_moneda: dict[str, Decimal] = defaultdict(Decimal)
-        salidas_por_moneda: dict[str, Decimal] = defaultdict(Decimal)
-        for f in no_fees:
-            if f.variacion > 0:
-                entradas_por_moneda[f.moneda] += f.variacion
-            elif f.variacion < 0:
-                salidas_por_moneda[f.moneda] += abs(f.variacion)
-
-        m_in = next(iter(entradas_por_moneda), None)
-        c_in = entradas_por_moneda[m_in] if m_in else None
-        m_out = next(iter(salidas_por_moneda), None)
-        c_out = salidas_por_moneda[m_out] if m_out else None
-
-        m_fee = fees[0].moneda if fees else None
-        c_fee = abs(sum((f.variacion for f in fees), Decimal("0"))) if fees else None
-
-        if m_out == "EUR" and m_in:
-            tipo = "COMPRA"
-        elif m_in == "EUR" and m_out:
-            tipo = "VENTA"
-        elif m_in and m_out:
-            tipo = "PERMUTA"
-        else:
-            tipo = "AJUSTE_OTRO"
-
-        return [
-            _CandidatoTransaccion(
-                clave_idempotencia=f"CSV:{id_grupo}",
-                fecha_utc=fecha,
-                tipo_evento=tipo,
-                categoria_origen=op_principal,
-                moneda_entrada=m_in,
-                cantidad_entrada=c_in,
-                moneda_salida=m_out,
-                cantidad_salida=c_out,
-                moneda_comision=m_fee,
-                cantidad_comision=c_fee,
-                origen_dato="SOLO_CSV",
-                es_traspaso_propio=False,
-                notas="; ".join(f.observacion for f in filas if f.observacion) or None,
-            )
-        ]
-
     # 4. Apunte único (Depósito, Retiro, Earn, Airdrop, Rebate, etc.)
     fila = filas[0]
     var = fila.variacion
@@ -491,7 +599,9 @@ def _normalizar_grupo_csv(id_grupo: str, filas: list[ApunteCsvMayor]) -> list[_C
     elif any(k in op_lower for k in ("earn", "interest", "staking", "savings", "vault", "launchpool")):
         tipo = "INGRESO_EARN"
         es_propio = False
-    elif any(k in op_lower for k in ("distribution", "airdrop", "bonus", "reward", "crypto box")):
+    elif any(k in op_lower for k in ("distribution", "airdrop", "bonus", "reward", "crypto box")) or (
+        "asset - transfer" in op_lower and var > 0
+    ):
         tipo = "INGRESO_AIRDROP"
         es_propio = False
     elif "asset recovery" in op_lower:
@@ -530,19 +640,80 @@ def _normalizar_grupo_csv(id_grupo: str, filas: list[ApunteCsvMayor]) -> list[_C
 def _coinciden_candidatos(api_c: _CandidatoTransaccion, csv_c: _CandidatoTransaccion) -> bool:
     """Verifica si un evento API y un grupo CSV representan la misma operación real."""
     diferencia_seg = abs((api_c.fecha_utc - csv_c.fecha_utc).total_seconds())
-    if diferencia_seg > 15:
+
+    # Ventana temporal según naturaleza del evento en Binance
+    if api_c.tipo_evento in {"INGRESO_EARN", "INGRESO_AIRDROP", "REEMBOLSO_FEE"}:
+        if diferencia_seg > 21600:  # ±6h entre devengo Earn/Dividendo API y abono en Spot CSV
+            return False
+    elif api_c.tipo_evento in {"DEPOSITO_CRIPTO", "DEPOSITO_FIAT", "RETIRO_FIAT"}:
+        if diferencia_seg > 86400:  # ±24h (confirmaciones blockchain / transferencia SEPA)
+            return False
+    elif api_c.tipo_evento == "RETIRO_CRIPTO":
+        if diferencia_seg > 86400 * 95:  # Hasta 1 ventana 90d si API guardó inicio de ventana
+            return False
+    elif api_c.tipo_evento in {"COMPRA", "CONVERSION_POLVO"}:
+        if diferencia_seg > 60:
+            return False
+    elif diferencia_seg > 15:
         return False
 
     if api_c.tipo_evento != csv_c.tipo_evento:
-        # Un depósito/retiro o earn siempre debe compartir categoría compatible
         compatibles = {
             ("COMPRA", "COMPRA"),
             ("VENTA", "VENTA"),
             ("PERMUTA", "PERMUTA"),
             ("CONVERSION_POLVO", "CONVERSION_POLVO"),
+            # Binance a veces clasifica un airdrop/dividend como Earn en Dividendos o viceversa
+            ("INGRESO_EARN", "INGRESO_AIRDROP"),
+            ("INGRESO_AIRDROP", "INGRESO_EARN"),
         }
         if (api_c.tipo_evento, csv_c.tipo_evento) not in compatibles:
             return False
+
+    # Compra Fiat API (EUR -> USDT) vs CSV "Buy Crypto With Fiat" (solo pata USDT)
+    if (
+        api_c.tipo_evento == "COMPRA"
+        and csv_c.moneda_salida is None
+        and api_c.moneda_entrada == csv_c.moneda_entrada
+        and api_c.cantidad_entrada is not None
+        and csv_c.cantidad_entrada is not None
+    ):
+        return abs(api_c.cantidad_entrada - csv_c.cantidad_entrada) <= TOLERANCIA_CUADRE
+
+    # Conversión de polvo: coincide por fecha + moneda/cantidad vendida (BNB se prorratea en CSV)
+    if api_c.tipo_evento == "CONVERSION_POLVO":
+        return (
+            api_c.moneda_salida == csv_c.moneda_salida
+            and api_c.cantidad_salida is not None
+            and csv_c.cantidad_salida is not None
+            and abs(api_c.cantidad_salida - csv_c.cantidad_salida) <= TOLERANCIA_CUADRE
+        )
+
+    # Retiro cripto: CSV incluye comisión en Cambio ("Withdraw fee is included")
+    if api_c.tipo_evento == "RETIRO_CRIPTO":
+        if api_c.moneda_salida != csv_c.moneda_salida:
+            return False
+        if api_c.cantidad_salida is None or csv_c.cantidad_salida is None:
+            return False
+        fee_api = api_c.cantidad_comision or Decimal("0")
+        return (
+            abs(api_c.cantidad_salida - csv_c.cantidad_salida) <= TOLERANCIA_CUADRE
+            or abs((api_c.cantidad_salida + fee_api) - csv_c.cantidad_salida) <= TOLERANCIA_CUADRE
+        )
+
+    # Permuta Convert agrupada en CSV (varias salidas hacia un BNB total en el mismo segundo)
+    if (
+        api_c.tipo_evento == "PERMUTA"
+        and csv_c.tipo_evento == "PERMUTA"
+        and api_c.categoria_origen == "Binance Convert"
+        and csv_c.categoria_origen == "Binance Convert"
+        and api_c.moneda_entrada == csv_c.moneda_entrada
+        and api_c.moneda_salida == csv_c.moneda_salida
+        and api_c.cantidad_salida is not None
+        and csv_c.cantidad_salida is not None
+        and abs(api_c.cantidad_salida - csv_c.cantidad_salida) <= TOLERANCIA_CUADRE
+    ):
+        return True
 
     if api_c.moneda_entrada != csv_c.moneda_entrada or api_c.moneda_salida != csv_c.moneda_salida:
         return False
@@ -600,12 +771,38 @@ def ejecutar_reconciliacion(
         for cand in _normalizar_grupo_csv(id_g, lista):
             candidatos_csv.append((id_g, cand))
 
-    # Indexación temporal por minuto para cruce O(1) amortizado incluso con >12.000 filas
+    # Deduplicar eventos API redundantes (p. ej. DIVIDENDOS duplicando EARN_FLEX/LOCK dentro de ±6h)
+    candidatos_api_dedup: list[_CandidatoTransaccion] = []
+    vistos_rewards_api: dict[tuple[str, str], list[datetime]] = defaultdict(list)
+    for cand in candidatos_api:
+        if cand.tipo_evento in {"INGRESO_EARN", "INGRESO_AIRDROP"} and cand.moneda_entrada and cand.cantidad_entrada:
+            clave_rw = (cand.moneda_entrada, str(cand.cantidad_entrada.quantize(Decimal("0.00000001"))))
+            fechas_prev = vistos_rewards_api[clave_rw]
+            if any(abs((cand.fecha_utc - f_prev).total_seconds()) <= 21600 for f_prev in fechas_prev):
+                continue
+            fechas_prev.append(cand.fecha_utc)
+        candidatos_api_dedup.append(cand)
+    candidatos_api = candidatos_api_dedup
+
+    # Indexación temporal por minuto, por fecha/moneda y retiros por moneda para cruce O(1) amortizado
     indice_csv_por_minuto: dict[str, list[int]] = defaultdict(list)
+    indice_csv_por_dia_moneda: dict[tuple[str, str], list[int]] = defaultdict(list)
+    indice_csv_retiros_por_moneda: dict[str, list[int]] = defaultdict(list)
     for idx_csv, (_id_g, cand_csv) in enumerate(candidatos_csv):
         for delta_min in (-1, 0, 1):
             minuto = (cand_csv.fecha_utc + timedelta(minutes=delta_min)).strftime("%Y-%m-%d %H:%M")
             indice_csv_por_minuto[minuto].append(idx_csv)
+        mon_idx = cand_csv.moneda_entrada or cand_csv.moneda_salida
+        if mon_idx:
+            for delta_d in (-1, 0, 1):
+                dia = (cand_csv.fecha_utc + timedelta(days=delta_d)).strftime("%Y-%m-%d")
+                indice_csv_por_dia_moneda[(dia, mon_idx)].append(idx_csv)
+        if cand_csv.tipo_evento == "RETIRO_CRIPTO" and cand_csv.moneda_salida:
+            indice_csv_retiros_por_moneda[cand_csv.moneda_salida].append(idx_csv)
+
+    min_csv_utc = min((ap.fecha_utc for ap in apuntes_csv), default=None)
+    max_csv_utc = max((ap.fecha_utc for ap in apuntes_csv), default=None)
+    csv_extracto_completo = len(apuntes_csv) >= 50 and min_csv_utc is not None and max_csv_utc is not None
 
     usados_csv: set[int] = set()
     finales: list[_CandidatoTransaccion] = []
@@ -616,7 +813,23 @@ def ejecutar_reconciliacion(
     for cand_api in candidatos_api:
         clave_min = cand_api.fecha_utc.strftime("%Y-%m-%d %H:%M")
         pareja_idx: int | None = None
-        for idx_csv in indice_csv_por_minuto.get(clave_min, []):
+        if cand_api.tipo_evento == "RETIRO_CRIPTO" and cand_api.moneda_salida:
+            pool_indices = indice_csv_retiros_por_moneda.get(cand_api.moneda_salida, [])
+        elif cand_api.tipo_evento in {
+            "INGRESO_EARN",
+            "INGRESO_AIRDROP",
+            "REEMBOLSO_FEE",
+            "DEPOSITO_CRIPTO",
+            "DEPOSITO_FIAT",
+            "RETIRO_FIAT",
+        }:
+            mon_api = cand_api.moneda_entrada or cand_api.moneda_salida or ""
+            dia_api = cand_api.fecha_utc.strftime("%Y-%m-%d")
+            pool_indices = indice_csv_por_dia_moneda.get((dia_api, mon_api), [])
+        else:
+            pool_indices = indice_csv_por_minuto.get(clave_min, [])
+
+        for idx_csv in pool_indices:
             if idx_csv in usados_csv:
                 continue
             if _coinciden_candidatos(cand_api, candidatos_csv[idx_csv][1]):
@@ -625,9 +838,34 @@ def ejecutar_reconciliacion(
 
         if pareja_idx is not None:
             usados_csv.add(pareja_idx)
+            cand_csv_match = candidatos_csv[pareja_idx][1]
+            # El extracto CSV aporta las cantidades netas exactas de cartera; la API aporta metadatos y pata EUR
+            if cand_api.tipo_evento in {"CONVERSION_POLVO", "PERMUTA", "REEMBOLSO_FEE", "INGRESO_EARN", "INGRESO_AIRDROP"}:
+                cand_api.cantidad_entrada = cand_csv_match.cantidad_entrada
+                cand_api.moneda_entrada = cand_csv_match.moneda_entrada
+                cand_api.cantidad_salida = cand_csv_match.cantidad_salida
+                cand_api.moneda_salida = cand_csv_match.moneda_salida
+                cand_api.cantidad_comision = cand_csv_match.cantidad_comision
+                cand_api.moneda_comision = cand_csv_match.moneda_comision
             cand_api.origen_dato = "CONCILIADO_API_CSV"
             conciliados += 1
         else:
+            # Dentro del rango cubierto por un extracto completo CSV, no duplicar eventos API
+            # que Binance agrupa o difiere en el libro mayor (Earn/Staking/Convert/Polvo)
+            if (
+                csv_extracto_completo
+                and min_csv_utc <= cand_api.fecha_utc <= max_csv_utc
+                and cand_api.tipo_evento in {
+                    "INGRESO_EARN",
+                    "INGRESO_AIRDROP",
+                    "REEMBOLSO_FEE",
+                    "CONVERSION_POLVO",
+                    "PERMUTA",
+                    "DEPOSITO_CRIPTO",
+                    "RETIRO_CRIPTO",
+                }
+            ):
+                continue
             cand_api.origen_dato = "SOLO_API"
             solo_api += 1
         finales.append(cand_api)
@@ -711,13 +949,19 @@ def recalcular_cuadre_saldos(db: Session) -> list[ResumenCuadreActivo]:
 
     saldos_maestro: dict[str, Decimal] = defaultdict(Decimal)
     for tx in db.scalars(select(TransaccionUnificada)).all():
-        if tx.tipo_evento == "MOVIMIENTO_INTERNO":
-            continue
+        pago_fiat_externo = (
+            tx.tipo_evento == "COMPRA"
+            and tx.moneda_salida in MONEDAS_FIAT
+            and tx.categoria_origen.startswith("Pago Fiat ")
+            and "Cash Balance" not in tx.categoria_origen
+        )
         if tx.moneda_entrada and tx.cantidad_entrada:
             saldos_maestro[tx.moneda_entrada] += tx.cantidad_entrada
-        if tx.moneda_salida and tx.cantidad_salida:
+        if tx.moneda_salida and tx.cantidad_salida and not pago_fiat_externo:
             saldos_maestro[tx.moneda_salida] -= tx.cantidad_salida
-        if tx.moneda_comision and tx.cantidad_comision:
+        if tx.moneda_comision and tx.cantidad_comision and not (
+            pago_fiat_externo and tx.moneda_comision in MONEDAS_FIAT
+        ):
             saldos_maestro[tx.moneda_comision] -= tx.cantidad_comision
 
     todas = sorted(set(saldos_api) | set(saldos_csv) | set(saldos_maestro))

@@ -304,6 +304,24 @@ def recalcular_fiscal_fifo(
                 cantidad_neta_in = c_in - c_fee if (m_fee == m_in and c_fee > 0) else c_in
                 coste_lote_in = valor_op if m_fee == m_in else valor_op + (valor_fee if fee_tercera else Decimal("0"))
                 _crear_lote(db, colas, m_in, tx.id, tx.fecha_utc, cantidad_neta_in, coste_lote_in, tx.tipo_evento)
+            continue
+
+        # 7. Ajustes excepcionales (Launchpad, consolidaciones de una sola pata, recuperaciones)
+        if tx.tipo_evento == "AJUSTE_OTRO":
+            if m_out and c_out > 0 and m_out != "EUR":
+                generadas = _consumir_fifo(
+                    db,
+                    colas,
+                    tx,
+                    moneda=m_out,
+                    cantidad_a_consumir=c_out,
+                    valor_transmision_total_eur=valor_op,
+                    rol="PRINCIPAL",
+                )
+                total_transmisiones += len(generadas)
+                huecos += sum(1 for g in generadas if g.es_hueco_fifo)
+            if m_in and c_in > 0 and m_in != "EUR":
+                _crear_lote(db, colas, m_in, tx.id, tx.fecha_utc, c_in, valor_op, "AJUSTE_OTRO")
 
     db.commit()
     return {

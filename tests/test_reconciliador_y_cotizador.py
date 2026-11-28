@@ -358,3 +358,70 @@ def test_cotizador_cachea_simbolo_invalido_1121_y_bce_diario(
     assert txs[0].valor_eur_operacion == Decimal("8.90000000")
     assert txs[1].valor_eur_operacion == Decimal("17.80000000")
     assert txs[0].fuente_cotizacion_eur == "BCE_USD_EUR"
+
+
+def test_reconciliacion_convert_multileg_leveraged_y_retiro_applytime(
+    db_session,
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Verifica agrupación Convert 1s/multimoneda, Leveraged Redemption, Dust sin BNB y applyTime en retiros."""
+    from app.models.fiscal import InstantaneaSaldo
+
+    ev_wit = EventoApiCrudo(
+        dominio="WITHDRAW_CRIPTO",
+        clave_unica_nativa="WIT:123",
+        fecha_utc=datetime(2021, 3, 12, 0, 0, 0),
+        datos_json=json.dumps(
+            {
+                "id": "123",
+                "coin": "BNB",
+                "amount": "0.1",
+                "transactionFee": "0.0008",
+                "status": 6,
+                "applyTime": "2021-03-16 10:00:00",
+            }
+        ),
+        creado_en_madrid="2021-03-16T11:00:00+01:00",
+    )
+    db_session.add(ev_wit)
+    db_session.add(
+        InstantaneaSaldo(
+            moneda="BNB",
+            saldo_spot=Decimal("0"),
+            saldo_funding=Decimal("0"),
+            saldo_earn=Decimal("0"),
+            saldo_total_api=Decimal("0"),
+            capturado_en_madrid="2026-11-28T23:00:00+01:00",
+        )
+    )
+    db_session.commit()
+
+    csv_es = (
+        "ID de usuario,Tiempo,Cuenta,Operación,Moneda,Cambio,Observación\n"
+        "1,2021-03-10 10:00:00,Spot,Deposit,BNB,0.1008,\n"
+        "1,2021-03-16 11:00:00,Spot,Withdraw,BNB,-0.1008,Withdraw fee is included\n"
+        "1,2021-04-01 12:00:00,Spot,Leveraged Token Redemption,ADADOWN,-10,\n"
+        "1,2021-04-01 12:00:00,Spot,Leveraged Token Redemption,USDT,2.5,\n"
+        "1,2025-07-16 20:56:30,Spot,Binance Convert,SPK,-10,\n"
+        "1,2025-07-16 20:56:30,Spot,Binance Convert,HOME,-20,\n"
+        "1,2025-07-16 20:56:30,Spot,Binance Convert,BNB,0.002,\n"
+        "1,2025-07-16 20:56:30,Spot,Binance Convert,BNB,-0.002,\n"
+        "1,2025-07-16 21:00:00,Spot,Small Assets Exchange BNB,SC,-5,\n"
+    ).encode("utf-8")
+
+    importar_archivo_extracto(db_session, "extracto(UTC+1).csv", csv_es)
+    res = ejecutar_reconciliacion(db_session)
+    assert res["conciliadas_api_csv"] == 1
+
+    txs = db_session.scalars(select(TransaccionUnificada)).all()
+    tipos = [t.tipo_evento for t in txs]
+    assert "CONVERSION_POLVO" in tipos
+    assert any(t.tipo_evento == "PERMUTA" and t.moneda_salida == "ADADOWN" for t in txs)
+    assert any(t.tipo_evento == "PERMUTA" and t.moneda_salida == "SPK" for t in txs)
+    assert any(t.tipo_evento == "PERMUTA" and t.moneda_salida == "HOME" for t in txs)
+
+    cuadre_bnb = db_session.scalar(
+        select(ResumenCuadreActivo).where(ResumenCuadreActivo.moneda == "BNB")
+    )
+    assert cuadre_bnb is not None
+    assert cuadre_bnb.estado == "CUADRADO"

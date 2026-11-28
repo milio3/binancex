@@ -112,19 +112,27 @@ def _asignar_grupos_mayor(db: Session) -> int:
         "fee",
         "transaction fee",
     }
-    operaciones_convert = {"binance convert", "convert"}
+    operaciones_convert = {
+        "binance convert",
+        "convert",
+        "leveraged token redemption",
+        "leveraged coin consolidation",
+        "token swap - redenomination/rebranding",
+    }
     operaciones_polvo = {"small assets exchange bnb"}
 
     cubos: dict[tuple[str, str, str], list[ApunteCsvMayor]] = defaultdict(list)
+    converts_por_cuenta: dict[str, list[ApunteCsvMayor]] = defaultdict(list)
     grupos_asignados = 0
 
     for apunte in apuntes:
         op_norm = apunte.operacion.strip().lower()
         seg = apunte.fecha_utc.strftime("%Y-%m-%d %H:%M:%S")
+        if op_norm in operaciones_convert:
+            converts_por_cuenta[apunte.cuenta.strip().upper()].append(apunte)
+            continue
         if op_norm in operaciones_spot:
             tipo_cubo = "SPOT"
-        elif op_norm in operaciones_convert:
-            tipo_cubo = "CONVERT"
         elif op_norm in operaciones_polvo:
             tipo_cubo = "DUST"
         else:
@@ -136,6 +144,34 @@ def _asignar_grupos_mayor(db: Session) -> int:
         for apunte in lista:
             apunte.id_grupo_mayor = id_grupo
         grupos_asignados += 1
+
+    # Emparejar Binance Convert / Swaps incluso cuando las patas + y - están a 1-3 segundos de distancia
+    for cuenta, lista_conv in converts_por_cuenta.items():
+        lista_conv.sort(key=lambda a: (a.fecha_utc, a.id))
+        grupo_actual: list[ApunteCsvMayor] = []
+        for apunte in lista_conv:
+            if not grupo_actual:
+                grupo_actual = [apunte]
+                continue
+            prev = grupo_actual[-1]
+            diff_seg = (apunte.fecha_utc - prev.fecha_utc).total_seconds()
+            op_misma = apunte.operacion.strip().lower() == prev.operacion.strip().lower()
+            tiene_pos = any(x.variacion > 0 for x in grupo_actual)
+            tiene_neg = any(x.variacion < 0 for x in grupo_actual)
+            falta_opuesta = (apunte.variacion > 0 and not tiene_pos) or (apunte.variacion < 0 and not tiene_neg)
+            if op_misma and (diff_seg == 0 or (diff_seg <= 3 and falta_opuesta)):
+                grupo_actual.append(apunte)
+            else:
+                id_g = f"CONVERT:{cuenta}:{grupo_actual[0].fecha_utc.strftime('%Y-%m-%d %H:%M:%S')}:{grupo_actual[0].id}"
+                for x in grupo_actual:
+                    x.id_grupo_mayor = id_g
+                grupos_asignados += 1
+                grupo_actual = [apunte]
+        if grupo_actual:
+            id_g = f"CONVERT:{cuenta}:{grupo_actual[0].fecha_utc.strftime('%Y-%m-%d %H:%M:%S')}:{grupo_actual[0].id}"
+            for x in grupo_actual:
+                x.id_grupo_mayor = id_g
+            grupos_asignados += 1
 
     db.flush()
     return grupos_asignados
