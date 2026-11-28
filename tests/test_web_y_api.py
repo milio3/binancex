@@ -265,8 +265,18 @@ def test_resumen_fiat_balances_y_diagnostico_descuadres(entorno_aislado: dict[st
     assert resp_graficas.status_code == 200
     assert "Compras y Movimientos Fiat (EUR)" in resp_graficas.text
     assert "Balance Final por Criptomoneda" in resp_graficas.text
+    assert "Movimientos por Año y Moneda" in resp_graficas.text
     assert "1000.00 €" in resp_graficas.text
     assert "500.00 €" in resp_graficas.text
+
+    resp_tx_filtro = client.get("/transacciones?anio=2025&moneda=BTC")
+    assert resp_tx_filtro.status_code == 200
+    assert 'value="BTC"' in resp_tx_filtro.text
+
+    resp_tabla_tx = client.get("/api/v1/transacciones/tabla?anio=2025&moneda=BTC")
+    assert resp_tabla_tx.status_code == 200
+    assert "Moneda que Entra" in resp_tabla_tx.text
+    assert "Moneda que Sale" in resp_tabla_tx.text
 
     resp_informes = client.get("/informes")
     assert resp_informes.status_code == 200
@@ -276,6 +286,7 @@ def test_resumen_fiat_balances_y_diagnostico_descuadres(entorno_aislado: dict[st
     resp_cuadres = client.get("/api/v1/auditoria/cuadres-tabla")
     assert resp_cuadres.status_code == 200
     assert "Motivo Probable / Solución" in resp_cuadres.text
+    assert "bg-[#1E2A24]" in resp_cuadres.text
 
     c_neg = ResumenCuadreActivo(
         moneda="XRP",

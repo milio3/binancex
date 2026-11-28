@@ -100,11 +100,13 @@ def vista_ingesta(request: Request, db: Session = Depends(get_db)) -> HTMLRespon
 def vista_transacciones(
     request: Request,
     anio: str | None = Query(default=None),
+    moneda: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     cfg = obtener_configuracion()
     anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
+    mon_sel = (moneda or "").strip().upper()
     tipos = [
         "COMPRA",
         "VENTA",
@@ -127,6 +129,7 @@ def vista_transacciones(
             "version": cfg.VERSION,
             "anios": anios,
             "anio_seleccionado": anio_int,
+            "moneda_seleccionada": mon_sel,
             "tipos": tipos,
         },
     )

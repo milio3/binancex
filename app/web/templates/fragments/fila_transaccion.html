@@ -6,11 +6,25 @@
     <span class="block text-[15px] font-semibold text-[#F0F2F5] leading-tight">{{ tx.tipo_evento }}</span>
     <span class="block text-[15px] text-[#ADB6C2] leading-tight">{{ tx.categoria_origen }}</span>
   </td>
-  <td class="py-2.5 px-4 text-[15px] text-[#7DD9A5] tabular-nums font-mono whitespace-nowrap">
-    {% if tx.moneda_entrada %}+{{ tx.cantidad_entrada }} {{ tx.moneda_entrada }}{% else %}—{% endif %}
+  <td class="py-2.5 px-4 whitespace-nowrap">
+    {% if tx.moneda_entrada %}
+    <div class="inline-flex items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-[#1E2A24] text-[#98C9A3] text-[15px] font-semibold">{{ tx.moneda_entrada }}</span>
+      <span class="text-[15px] text-[#98C9A3] tabular-nums font-mono">+{{ tx.cantidad_entrada }}</span>
+    </div>
+    {% else %}
+    <span class="text-[15px] text-[#6D7785]">—</span>
+    {% endif %}
   </td>
-  <td class="py-2.5 px-4 text-[15px] text-[#FF9292] tabular-nums font-mono whitespace-nowrap">
-    {% if tx.moneda_salida %}-{{ tx.cantidad_salida }} {{ tx.moneda_salida }}{% else %}—{% endif %}
+  <td class="py-2.5 px-4 whitespace-nowrap">
+    {% if tx.moneda_salida %}
+    <div class="inline-flex items-center gap-2">
+      <span class="px-2 py-0.5 rounded bg-[#2B2122] text-[#D99B9B] text-[15px] font-semibold">{{ tx.moneda_salida }}</span>
+      <span class="text-[15px] text-[#D99B9B] tabular-nums font-mono">-{{ tx.cantidad_salida }}</span>
+    </div>
+    {% else %}
+    <span class="text-[15px] text-[#6D7785]">—</span>
+    {% endif %}
   </td>
   <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums font-mono whitespace-nowrap">
     {% if tx.moneda_comision %}{{ tx.cantidad_comision }} {{ tx.moneda_comision }}{% else %}—{% endif %}

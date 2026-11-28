@@ -53,11 +53,17 @@
           <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.diferencia }}</td>
           <td class="py-2.5 px-4">
             {% if c.estado == 'CUADRADO' %}
-            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">CUADRADO</span>
+            <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#1E2A24] text-[#98C9A3]">
+              <span class="w-2 h-2 rounded-full bg-[#6FB382]"></span>Cuadrado
+            </span>
             {% elif c.estado == 'SOLO_HISTORICO' %}
-            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30">SOLO HISTÓRICO</span>
+            <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#232A34] text-[#9FB3C8]">
+              <span class="w-2 h-2 rounded-full bg-[#7B98B8]"></span>Solo histórico
+            </span>
             {% else %}
-            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#FF9292]/15 text-[#FF9292] border border-[#FF9292]/30">DESCUADRE</span>
+            <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#2B2122] text-[#D99B9B]">
+              <span class="w-2 h-2 rounded-full bg-[#C47878]"></span>Descuadre
+            </span>
             {% endif %}
           </td>
           <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ c.motivo }}</td>

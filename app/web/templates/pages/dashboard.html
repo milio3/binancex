@@ -144,9 +144,9 @@
       <thead>
         <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
           <th class="py-2.5 px-4 font-semibold">Fecha (Madrid)</th>
-          <th class="py-2.5 px-4 font-semibold">Tipo</th>
-          <th class="py-2.5 px-4 font-semibold">Entrada</th>
-          <th class="py-2.5 px-4 font-semibold">Salida</th>
+          <th class="py-2.5 px-4 font-semibold">Operación</th>
+          <th class="py-2.5 px-4 font-semibold">Moneda que Entra</th>
+          <th class="py-2.5 px-4 font-semibold">Moneda que Sale</th>
           <th class="py-2.5 px-4 font-semibold">Comisión</th>
           <th class="py-2.5 px-4 font-semibold text-right">Valor EUR</th>
           <th class="py-2.5 px-4 font-semibold">Origen</th>
@@ -157,11 +157,21 @@
         <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40 transition-colors">
           <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ tx.fecha_madrid[:19].replace('T', ' ') }}</td>
           <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5]">{{ tx.tipo_evento }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-[#7DD9A5] tabular-nums font-mono">
-            {% if tx.moneda_entrada %}+{{ tx.cantidad_entrada }} {{ tx.moneda_entrada }}{% else %}—{% endif %}
+          <td class="py-2.5 px-4 whitespace-nowrap">
+            {% if tx.moneda_entrada %}
+            <span class="inline-flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-[#1E2A24] text-[#98C9A3] text-[15px] font-semibold">{{ tx.moneda_entrada }}</span>
+              <span class="text-[15px] text-[#98C9A3] tabular-nums font-mono">+{{ tx.cantidad_entrada }}</span>
+            </span>
+            {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
           </td>
-          <td class="py-2.5 px-4 text-[15px] text-[#FF9292] tabular-nums font-mono">
-            {% if tx.moneda_salida %}-{{ tx.cantidad_salida }} {{ tx.moneda_salida }}{% else %}—{% endif %}
+          <td class="py-2.5 px-4 whitespace-nowrap">
+            {% if tx.moneda_salida %}
+            <span class="inline-flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-[#2B2122] text-[#D99B9B] text-[15px] font-semibold">{{ tx.moneda_salida }}</span>
+              <span class="text-[15px] text-[#D99B9B] tabular-nums font-mono">-{{ tx.cantidad_salida }}</span>
+            </span>
+            {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
           </td>
           <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums font-mono">
             {% if tx.moneda_comision %}{{ tx.cantidad_comision }} {{ tx.moneda_comision }}{% else %}—{% endif %}

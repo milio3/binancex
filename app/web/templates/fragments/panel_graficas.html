@@ -136,8 +136,8 @@
           <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
             <th class="py-3 px-4 font-semibold">Fecha (Madrid)</th>
             <th class="py-3 px-4 font-semibold">Operación</th>
-            <th class="py-3 px-4 font-semibold">Entregas</th>
-            <th class="py-3 px-4 font-semibold">Recibes</th>
+            <th class="py-3 px-4 font-semibold">Moneda que Entra</th>
+            <th class="py-3 px-4 font-semibold">Moneda que Sale</th>
             <th class="py-3 px-4 font-semibold">Comisión</th>
             <th class="py-3 px-4 font-semibold text-right">Importe EUR</th>
             <th class="py-3 px-4 font-semibold">Método / Origen</th>
@@ -148,11 +148,21 @@
           <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
             <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ m.fecha }}</td>
             <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5]">{{ m.tipo_legible }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-[#FF9292] tabular-nums font-mono">
-              {% if m.moneda_salida %}-{{ m.cantidad_salida }} {{ m.moneda_salida }}{% else %}—{% endif %}
+            <td class="py-2.5 px-4 whitespace-nowrap">
+              {% if m.moneda_entrada %}
+              <span class="inline-flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-[#1E2A24] text-[#98C9A3] text-[15px] font-semibold">{{ m.moneda_entrada }}</span>
+                <span class="text-[15px] text-[#98C9A3] tabular-nums font-mono">+{{ m.cantidad_entrada }}</span>
+              </span>
+              {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
             </td>
-            <td class="py-2.5 px-4 text-[15px] text-[#7DD9A5] tabular-nums font-mono">
-              {% if m.moneda_entrada %}+{{ m.cantidad_entrada }} {{ m.moneda_entrada }}{% else %}—{% endif %}
+            <td class="py-2.5 px-4 whitespace-nowrap">
+              {% if m.moneda_salida %}
+              <span class="inline-flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-[#2B2122] text-[#D99B9B] text-[15px] font-semibold">{{ m.moneda_salida }}</span>
+                <span class="text-[15px] text-[#D99B9B] tabular-nums font-mono">-{{ m.cantidad_salida }}</span>
+              </span>
+              {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
             </td>
             <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums font-mono">
               {% if m.moneda_comision %}{{ m.cantidad_comision }} {{ m.moneda_comision }}{% else %}—{% endif %}
@@ -229,11 +239,17 @@
             </td>
             <td class="py-2.5 px-4">
               {% if b.estado_cuadre == 'CUADRADO' %}
-              <span class="px-2.5 py-0.5 rounded-full text-[15px] bg-[#7DD9A5]/15 text-[#7DD9A5]">CUADRADO</span>
+              <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#1E2A24] text-[#98C9A3]">
+                <span class="w-2 h-2 rounded-full bg-[#6FB382]"></span>Cuadrado
+              </span>
               {% elif b.estado_cuadre == 'DESCUADRE' %}
-              <span class="px-2.5 py-0.5 rounded-full text-[15px] bg-[#FF9292]/15 text-[#FF9292]">DESCUADRE</span>
+              <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#2B2122] text-[#D99B9B]">
+                <span class="w-2 h-2 rounded-full bg-[#C47878]"></span>Descuadre
+              </span>
               {% else %}
-              <span class="px-2.5 py-0.5 rounded-full text-[15px] bg-[#282F38] text-[#ADB6C2]">{{ b.estado_cuadre }}</span>
+              <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#232A34] text-[#9FB3C8]">
+                <span class="w-2 h-2 rounded-full bg-[#7B98B8]"></span>{{ b.estado_cuadre }}
+              </span>
               {% endif %}
             </td>
           </tr>
@@ -248,7 +264,70 @@
     {% endif %}
   </section>
 
-  <!-- Fila 4: Distribución de Operaciones y Top Activos en 2 columnas equilibradas -->
+  <!-- Fila 4: Movimientos acumulados por Año y Moneda (Entradas, Salidas y Resultado) -->
+  <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-xl font-semibold text-[#F0F2F5]">Movimientos por Año y Moneda</h2>
+        <p class="text-[15px] text-[#ADB6C2]">
+          Resumen anual de unidades que entran y salen por cada moneda. Haz clic en <strong>Ver detalle</strong> para abrir el listado exacto de ese año y moneda.
+        </p>
+      </div>
+      <span class="px-3 py-1 rounded-md bg-[#232A34] text-[#9FB3C8] text-[15px] font-medium tabular-nums">
+        {{ analitica.resumen_anual_monedas | length }} registros año/moneda
+      </span>
+    </div>
+
+    {% if analitica.resumen_anual_monedas %}
+    <div class="overflow-x-auto bg-[#1A1D23] border border-white/10 rounded-lg max-h-[460px] overflow-y-auto">
+      <table class="w-full text-left border-collapse">
+        <thead class="sticky top-0 bg-[#1A1D23] z-10">
+          <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+            <th class="py-3 px-4 font-semibold">Año</th>
+            <th class="py-3 px-4 font-semibold">Moneda</th>
+            <th class="py-3 px-4 font-semibold text-right">Ops</th>
+            <th class="py-3 px-4 font-semibold text-right">Total Entra (+)</th>
+            <th class="py-3 px-4 font-semibold text-right">Total Sale (-)</th>
+            <th class="py-3 px-4 font-semibold text-right">Balance Año</th>
+            <th class="py-3 px-4 font-semibold text-right">Volumen EUR</th>
+            <th class="py-3 px-4 font-semibold text-right">Resultado FIFO</th>
+            <th class="py-3 px-4 font-semibold text-right">Detalle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in analitica.resumen_anual_monedas %}
+          <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
+            <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5] tabular-nums">{{ r.anio }}</td>
+            <td class="py-2.5 px-4 text-base font-semibold text-[#8AB4F8]">{{ r.moneda }}</td>
+            <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ r.num_ops }}</td>
+            <td class="py-2.5 px-4 text-[15px] text-right text-[#98C9A3] tabular-nums font-mono">+{{ r.total_entra }}</td>
+            <td class="py-2.5 px-4 text-[15px] text-right text-[#D99B9B] tabular-nums font-mono">-{{ r.total_sale }}</td>
+            <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ r.neto_unidades }}</td>
+            <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ r.valor_eur }} €</td>
+            <td class="py-2.5 px-4 text-[15px] text-right tabular-nums font-mono {% if r.ganancia_fifo_eur >= 0 %}text-[#98C9A3]{% else %}text-[#D99B9B]{% endif %}">
+              {% if r.ganancia_fifo_eur >= 0 %}+{% endif %}{{ r.ganancia_fifo_eur }} €
+            </td>
+            <td class="py-2.5 px-4 text-right whitespace-nowrap">
+              <a
+                href="/transacciones?anio={{ r.anio }}&moneda={{ r.moneda }}"
+                class="inline-flex items-center px-3 py-1 rounded-md bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] font-medium text-[#8AB4F8]"
+              >
+                Ver detalle
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
+      No hay movimientos registrados para este filtro.
+    </p>
+    {% endif %}
+  </section>
+
+  <!-- Fila 5: Distribución de Operaciones y Top Activos en 2 columnas equilibradas -->
   <section class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
     <!-- Columna 1: Distribución de Operaciones (Donut SVG) -->
     <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5 min-w-0">

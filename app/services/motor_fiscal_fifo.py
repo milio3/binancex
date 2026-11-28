@@ -682,6 +682,61 @@ def obtener_datos_analiticos(
         "total_activos_cuadre": len(todos_cuadres),
     }
 
+    # Resumen por año y moneda (entradas, salidas, nº operaciones y resultado FIFO)
+    agg_anio_mon: dict[tuple[int, str], dict[str, Any]] = {}
+
+    def _cubo_am(a: int, m: str) -> dict[str, Any]:
+        clave = (a, m)
+        if clave not in agg_anio_mon:
+            agg_anio_mon[clave] = {
+                "anio": a,
+                "moneda": m,
+                "num_ops": 0,
+                "total_entra": Decimal("0"),
+                "total_sale": Decimal("0"),
+                "valor_eur": Decimal("0"),
+                "ganancia_fifo_eur": Decimal("0"),
+            }
+        return agg_anio_mon[clave]
+
+    for tx in txs:
+        val_op = tx.valor_eur_operacion or Decimal("0")
+        monedas_tocadas: set[str] = set()
+        if tx.moneda_entrada and (not mon_filtro or tx.moneda_entrada == mon_filtro):
+            c = _cubo_am(tx.anio_fiscal, tx.moneda_entrada)
+            c["total_entra"] += tx.cantidad_entrada or Decimal("0")
+            c["valor_eur"] += val_op
+            monedas_tocadas.add(tx.moneda_entrada)
+        if tx.moneda_salida and (not mon_filtro or tx.moneda_salida == mon_filtro):
+            c = _cubo_am(tx.anio_fiscal, tx.moneda_salida)
+            c["total_sale"] += tx.cantidad_salida or Decimal("0")
+            if tx.moneda_salida not in monedas_tocadas:
+                c["valor_eur"] += val_op
+            monedas_tocadas.add(tx.moneda_salida)
+        for m_toc in monedas_tocadas:
+            _cubo_am(tx.anio_fiscal, m_toc)["num_ops"] += 1
+
+    for tr in trs:
+        if not mon_filtro or tr.moneda == mon_filtro:
+            _cubo_am(tr.anio_fiscal, tr.moneda)["ganancia_fifo_eur"] += tr.ganancia_perdida_eur
+
+    resumen_anual_monedas = [
+        {
+            "anio": item["anio"],
+            "moneda": item["moneda"],
+            "num_ops": item["num_ops"],
+            "total_entra": normalizar_decimal_str(_q8(item["total_entra"])),
+            "total_sale": normalizar_decimal_str(_q8(item["total_sale"])),
+            "neto_unidades": normalizar_decimal_str(_q8(item["total_entra"] - item["total_sale"])),
+            "valor_eur": _q2(item["valor_eur"]),
+            "ganancia_fifo_eur": _q2(item["ganancia_fifo_eur"]),
+        }
+        for item in sorted(
+            agg_anio_mon.values(),
+            key=lambda x: (-x["anio"], -float(x["valor_eur"]), x["moneda"]),
+        )
+    ]
+
     return {
         "kpis": {
             "resultado_neto_eur": _q2(resultado_neto),
@@ -708,4 +763,5 @@ def obtener_datos_analiticos(
         },
         "balances_activos": balances_activos,
         "resumen_balances": resumen_balances,
+        "resumen_anual_monedas": resumen_anual_monedas,
     }
