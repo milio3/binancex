@@ -36,11 +36,28 @@ def test_flujo_completo_web_ingesta_recalculo_y_descarga(entorno_aislado: dict[s
     assert resp_calc.status_code == 200
     assert "Transacciones unificadas: 3" in resp_calc.text
 
-    # 3. Consultar vistas Web principales
-    for ruta in ("/", "/ingesta", "/transacciones", "/informes", "/auditoria"):
+    # 3. Consultar vistas Web principales (incluyendo Informe Visual /graficas)
+    for ruta in ("/", "/ingesta", "/transacciones", "/graficas", "/informes", "/auditoria"):
         r = client.get(ruta)
         assert r.status_code == 200, f"Fallo en {ruta}"
         assert "BinanceX" in r.text
+
+    # 3b. Verificar filtros con anio vacío "" (evitar 422) en transacciones, gráficas y dashboard
+    assert client.get("/?anio=").status_code == 200
+    assert client.get("/informes?anio=").status_code == 200
+    resp_tabla_vacio = client.get("/api/v1/transacciones/tabla?anio=&tamano=10")
+    assert resp_tabla_vacio.status_code == 200
+    assert "Mostrando página" in resp_tabla_vacio.text
+
+    resp_graficas = client.get("/api/v1/informes/graficas?anio=&moneda=BTC")
+    assert resp_graficas.status_code == 200
+    assert "Resultado Neto FIFO" in resp_graficas.text
+    assert "<svg" in resp_graficas.text
+
+    # 3c. Verificar paginación de bóveda y auditoría
+    assert client.get("/api/v1/ingesta/boveda?pagina=1&tamano=7").status_code == 200
+    assert client.get("/api/v1/auditoria/cuadres-tabla?pagina=1&estado=CUADRADO").status_code == 200
+    assert client.get("/api/v1/auditoria/lotes-tabla?pagina=1").status_code == 200
 
     # 4. Consultar API JSON y fragmento HTMX de transacciones
     resp_json = client.get("/api/v1/transacciones?anio=2025")
@@ -92,13 +109,14 @@ def test_web_prioriza_api_y_muestra_progreso_detallado(
 
     client = entorno_aislado["client"]
 
-    # 1. En /ingesta la extracción API aparece por delante de la subida de extractos CSV
+    # 1. En /ingesta la extracción API aparece por delante de la subida de extractos CSV y el recálculo muestra barra de progreso
     resp_ingesta = client.get("/ingesta")
     assert resp_ingesta.status_code == 200
-    pos_api = resp_ingesta.text.index("1. Extracción Automática vía API Read-Only de Binance")
-    pos_csv = resp_ingesta.text.index("2. Complementar con Extractos CSV (Opcional)")
+    pos_api = resp_ingesta.text.index("1. Extracción Automática vía API Read-Only")
+    pos_csv = resp_ingesta.text.index("Complementar CSV (Opcional)")
     assert pos_api < pos_csv
     assert "Progreso y Cursores por Endpoint de Binance" in resp_ingesta.text
+    assert 'id="estado-recalculo-panel"' in resp_ingesta.text
 
     # 2. Fragmento HTMX de estado en curso incluye polling cada 2s y barra de progreso
     with modulo_ingesta._lock_sync:
@@ -163,3 +181,22 @@ def test_web_prioriza_api_y_muestra_progreso_detallado(
         with modulo_ingesta._lock_sync:
             modulo_ingesta._estado_sync.clear()
             modulo_ingesta._estado_sync.update(snapshot_previo)
+
+    # 4. Progreso de consolidación/recálculo en segundo plano y fragmento HTMX /api/v1/proceso/estado
+    with modulo_ingesta._lock_recalculo:
+        snap_rec_previo = dict(modulo_ingesta._estado_recalculo)
+        modulo_ingesta._estado_recalculo["en_curso"] = True
+        modulo_ingesta._estado_recalculo["porcentaje"] = 58.0
+        modulo_ingesta._estado_recalculo["fase_actual_indice"] = 2
+        modulo_ingesta._estado_recalculo["fase_actual_nombre"] = "Valoración Histórica EUR"
+        modulo_ingesta._estado_recalculo["detalle_actual"] = "Valorando EUR 600/1000"
+    try:
+        resp_rec_estado = client.get("/api/v1/proceso/estado", headers={"HX-Request": "true"})
+        assert resp_rec_estado.status_code == 200
+        assert 'hx-trigger="every 2s"' in resp_rec_estado.text
+        assert "58.0 %" in resp_rec_estado.text
+        assert "Fase 2/3" in resp_rec_estado.text
+    finally:
+        with modulo_ingesta._lock_recalculo:
+            modulo_ingesta._estado_recalculo.clear()
+            modulo_ingesta._estado_recalculo.update(snap_rec_previo)

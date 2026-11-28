@@ -5,14 +5,14 @@
   hx-trigger="every 2s"
   hx-swap="outerHTML"
   {% endif %}
-  class="space-y-5"
+  class="space-y-4"
   aria-live="polite"
 >
   {% set prog = estado.progreso %}
   {% set pct = prog.porcentaje if prog else (100.0 if estado.resultado and not estado.error else 0.0) %}
 
-  <!-- Cabecera de estado actual + barra de progreso -->
-  <div class="rounded-xl border p-6 space-y-5
+  <!-- Cabecera compacta de estado actual + barra de progreso -->
+  <div class="rounded-xl border p-4 space-y-3
     {% if estado.error %}
       bg-[#FF9292]/10 border-[#FF9292]/35
     {% elif estado.en_curso %}
@@ -22,37 +22,37 @@
     {% else %}
       bg-[#1A1D23] border-white/10
     {% endif %}">
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-      <div class="flex items-start gap-3.5">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-start gap-3">
         {% if estado.error %}
         <span class="mt-0.5 text-[#FF9292] shrink-0" aria-hidden="true">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
           </svg>
         </span>
         {% elif estado.en_curso %}
         <span class="mt-0.5 text-[#8AB4F8] shrink-0" aria-hidden="true">
-          <svg class="w-6 h-6 animate-spin" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg class="w-5 h-5 animate-spin" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
           </svg>
         </span>
         {% elif estado.resultado %}
         <span class="mt-0.5 text-[#7DD9A5] shrink-0" aria-hidden="true">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </span>
         {% else %}
         <span class="mt-0.5 text-[#ADB6C2] shrink-0" aria-hidden="true">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
         </span>
         {% endif %}
 
-        <div class="space-y-1">
-          <div class="flex flex-wrap items-center gap-3">
-            <h3 class="text-xl font-semibold text-[#F0F2F5]">
+        <div class="space-y-0.5">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h3 class="text-lg font-semibold text-[#F0F2F5]">
               {% if estado.error %}
                 Error en la extracción API
               {% elif estado.en_curso %}
@@ -64,92 +64,77 @@
               {% endif %}
             </h3>
             {% if estado.en_curso and prog %}
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-[15px] font-semibold bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 tabular-nums">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[15px] font-semibold bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 tabular-nums">
               Fase {{ prog.fase_actual_indice }} / {{ prog.total_fases }}
             </span>
             {% endif %}
+            {% if estado.actualizado_en %}
+            <span class="text-[15px] text-[#ADB6C2] tabular-nums">· {{ estado.actualizado_en }}</span>
+            {% endif %}
           </div>
-          <p class="text-base text-[#C4CBD4] leading-relaxed">
+          <p class="text-[15px] text-[#C4CBD4]">
             {{ estado.ultimo_mensaje }}
+            {% if estado.en_curso and prog and prog.fase_actual_nombre %}
+              — <strong class="text-[#8AB4F8]">{{ prog.detalle_actual }}</strong>
+            {% endif %}
           </p>
-          {% if estado.en_curso and prog and prog.fase_actual_nombre %}
-          <p class="text-base text-[#F0F2F5] font-medium tabular-nums">
-            {{ prog.fase_actual_nombre }}: <span class="text-[#8AB4F8]">{{ prog.detalle_actual }}</span>
-          </p>
-          {% endif %}
-          {% if estado.actualizado_en %}
-          <p class="text-[15px] text-[#ADB6C2] tabular-nums">
-            Última actualización (Madrid): {{ estado.actualizado_en }}
-          </p>
-          {% endif %}
         </div>
       </div>
 
       {% if prog or estado.en_curso %}
-      <div class="text-left lg:text-right shrink-0 space-y-1">
-        <div class="text-4xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-          {{ "%.1f"|format(pct) }} %
+      <div class="flex items-center gap-4 shrink-0">
+        <div class="text-right">
+          <div class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ "%.1f"|format(pct) }} %</div>
+          <div class="text-[15px] text-[#ADB6C2] tabular-nums">
+            {% if estado.en_curso %}Rest.: {{ restante_txt }}{% else %}{{ transcurrido_txt }}{% endif %}
+          </div>
         </div>
-        <p class="text-[15px] text-[#ADB6C2] tabular-nums">
-          {% if estado.en_curso %}
-            Restante est.: {{ restante_txt }}
-          {% else %}
-            Duración: {{ transcurrido_txt }}
-          {% endif %}
-        </p>
       </div>
       {% endif %}
     </div>
 
     {% if prog or estado.en_curso %}
-    <!-- Barra de progreso accesible -->
-    <div class="space-y-3">
+    <div
+      role="progressbar"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="{{ pct | round | int }}"
+      aria-label="Progreso global de extracción API de Binance"
+      class="w-full h-3 rounded-full bg-[#171A1F] border border-white/10 overflow-hidden"
+    >
       <div
-        role="progressbar"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        aria-valuenow="{{ pct | round | int }}"
-        aria-label="Progreso global de extracción API de Binance"
-        class="w-full h-3.5 rounded-full bg-[#171A1F] border border-white/10 overflow-hidden"
-      >
-        <div
-          class="h-full rounded-full transition-all duration-500 {% if estado.error %}bg-[#FF9292]{% elif pct >= 100 %}bg-[#7DD9A5]{% else %}bg-[#8AB4F8]{% endif %}"
-          style="width: {{ pct }}%;"
-        ></div>
-      </div>
+        class="h-full rounded-full transition-all duration-500 {% if estado.error %}bg-[#FF9292]{% elif pct >= 100 %}bg-[#7DD9A5]{% else %}bg-[#8AB4F8]{% endif %}"
+        style="width: {{ pct }}%;"
+      ></div>
+    </div>
 
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 pt-1">
-        <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-4 py-3">
-          <span class="block text-[15px] text-[#ADB6C2]">Eventos nuevos</span>
-          <span class="text-xl font-bold text-[#7DD9A5] tabular-nums font-mono">
-            +{{ prog.eventos_nuevos_sesion if prog else 0 }}
-          </span>
-        </div>
-        <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-4 py-3">
-          <span class="block text-[15px] text-[#ADB6C2]">Tiempo transcurrido</span>
-          <span class="text-xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ transcurrido_txt }}</span>
-        </div>
-        <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-4 py-3">
-          <span class="block text-[15px] text-[#ADB6C2]">Peticiones HTTP API</span>
-          <span class="text-xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-            {{ prog.peticiones_api if prog else 0 }}
-          </span>
-        </div>
-        <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-4 py-3">
-          <span class="block text-[15px] text-[#ADB6C2]">Peso API (IP / UID 1m)</span>
-          <span class="text-xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-            {% if prog and prog.peso_api_1m is not none %}{{ prog.peso_api_1m }}/1200{% else %}—{% endif %}
-            {% if prog and prog.peso_uid_1m is not none %} · {{ prog.peso_uid_1m }}{% endif %}
-          </span>
-        </div>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-[15px] tabular-nums">
+      <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-3 py-2 flex items-center justify-between">
+        <span class="text-[#ADB6C2]">Nuevos</span>
+        <strong class="text-[#7DD9A5] font-mono">+{{ prog.eventos_nuevos_sesion if prog else 0 }}</strong>
+      </div>
+      <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-3 py-2 flex items-center justify-between">
+        <span class="text-[#ADB6C2]">Tiempo</span>
+        <strong class="text-[#F0F2F5] font-mono">{{ transcurrido_txt }}</strong>
+      </div>
+      <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-3 py-2 flex items-center justify-between">
+        <span class="text-[#ADB6C2]">Peticiones</span>
+        <strong class="text-[#F0F2F5] font-mono">{{ prog.peticiones_api if prog else 0 }}</strong>
+      </div>
+      <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-3 py-2 flex items-center justify-between">
+        <span class="text-[#ADB6C2]">Peso IP/UID</span>
+        <strong class="text-[#F0F2F5] font-mono">
+          {% if prog and prog.peso_api_1m is not none %}{{ prog.peso_api_1m }}/1200{% else %}—{% endif %}
+          {% if prog and prog.peso_uid_1m is not none %} · {{ prog.peso_uid_1m }}{% endif %}
+        </strong>
       </div>
     </div>
     {% endif %}
 
     {% if estado.resultado and estado.resultado.advertencias %}
-    <div class="rounded-lg bg-[#F2CC7D]/10 border border-[#F2CC7D]/30 p-4 space-y-2">
-      <p class="text-base font-semibold text-[#F2CC7D]">Avisos de la API durante la sincronización</p>
-      <ul class="list-disc list-inside space-y-1 text-[15px] text-[#F0F2F5]">
+    <div class="rounded-lg bg-[#F2CC7D]/10 border border-[#F2CC7D]/30 p-3 space-y-1">
+      <p class="text-[15px] font-semibold text-[#F2CC7D]">Avisos de la API</p>
+      <ul class="list-disc list-inside space-y-0.5 text-[15px] text-[#F0F2F5]">
         {% for adv in estado.resultado.advertencias %}
         <li>{{ adv }}</li>
         {% endfor %}
@@ -158,80 +143,53 @@
     {% endif %}
   </div>
 
-  <!-- Desglose en vivo por endpoint y cursor incremental en SQLite -->
-  <div class="rounded-xl bg-[#1A1D23] border border-white/10 p-5 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h4 class="text-lg font-semibold text-[#F0F2F5]">Progreso y Cursores por Endpoint de Binance</h4>
+  <!-- Rejilla compacta de 2 columnas para los 14 endpoints (cabe en una pantalla) -->
+  <div class="rounded-xl bg-[#1A1D23] border border-white/10 p-4 space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h4 class="text-base font-semibold text-[#F0F2F5]">Progreso y Cursores por Endpoint de Binance</h4>
       <span class="text-[15px] text-[#ADB6C2] tabular-nums">
-        Total eventos API custodiados en BD: <strong class="text-[#F0F2F5]">{{ total_eventos_api_bd }}</strong>
+        Total API en BD: <strong class="text-[#F0F2F5]">{{ total_eventos_api_bd }}</strong>
       </span>
     </div>
 
-    <div class="overflow-x-auto">
-      <table class="w-full text-left border-collapse">
-        <thead>
-          <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-            <th class="py-3.5 px-4 font-semibold">Módulo / Endpoint</th>
-            <th class="py-3.5 px-4 font-semibold">Estado</th>
-            <th class="py-3.5 px-4 font-semibold">Progreso / Cursor</th>
-            <th class="py-3.5 px-4 font-semibold text-right">En BD</th>
-            <th class="py-3.5 px-4 font-semibold text-right">Sesión</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for dom in dominios_progreso %}
-          <tr class="h-14 border-b border-white/10 hover:bg-[#303844]/40 transition-colors">
-            <td class="py-3.5 px-4 text-base font-medium text-[#F0F2F5]">
-              {{ dom.nombre }}
-            </td>
-            <td class="py-3.5 px-4">
-              {% if dom.estado == 'en_curso' %}
-              <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[15px] font-medium bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30">
-                <svg class="w-4 h-4 animate-spin" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992M2.985 19.644v-4.992m0 0h4.992" />
-                </svg>
-                En curso
-              </span>
-              {% elif dom.estado == 'completado' %}
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                </svg>
-                Completado
-              </span>
-              {% elif dom.estado == 'aviso' %}
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008z" />
-                </svg>
-                Con aviso
-              </span>
-              {% elif dom.estado == 'parcial' %}
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5" />
-                </svg>
-                Reanudable
-              </span>
-              {% else %}
-              <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-medium bg-[#282F38] text-[#ADB6C2] border border-white/10">
-                Pendiente
-              </span>
-              {% endif %}
-            </td>
-            <td class="py-3.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums">
-              {{ dom.detalle }}
-            </td>
-            <td class="py-3.5 px-4 text-base text-right text-[#F0F2F5] tabular-nums font-mono">
-              {{ dom.registros_bd }}
-            </td>
-            <td class="py-3.5 px-4 text-base text-right tabular-nums font-mono {% if dom.eventos_sesion > 0 %}text-[#7DD9A5] font-semibold{% else %}text-[#ADB6C2]{% endif %}">
-              {% if dom.eventos_sesion > 0 %}+{{ dom.eventos_sesion }}{% else %}—{% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+      {% for dom in dominios_progreso %}
+      <div class="rounded-lg bg-[#20252C] border border-white/10 px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[15px] font-medium text-[#F0F2F5] truncate">{{ dom.nombre }}</div>
+          <div class="text-[15px] text-[#ADB6C2] tabular-nums truncate">{{ dom.detalle }}</div>
+        </div>
+        <div class="flex items-center gap-2.5 shrink-0">
+          <span class="text-[15px] font-mono tabular-nums text-[#F0F2F5]">
+            {{ dom.registros_bd }}{% if dom.eventos_sesion > 0 %} <span class="text-[#7DD9A5]">+{{ dom.eventos_sesion }}</span>{% endif %}
+          </span>
+          {% if dom.estado == 'en_curso' %}
+          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30">
+            En curso
+          </span>
+          {% elif dom.estado == 'completado' %}
+          <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+            </svg>
+            OK
+          </span>
+          {% elif dom.estado == 'aviso' %}
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
+            Aviso
+          </span>
+          {% elif dom.estado == 'parcial' %}
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
+            Parcial
+          </span>
+          {% else %}
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#282F38] text-[#ADB6C2] border border-white/10">
+            Pend.
+          </span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
     </div>
   </div>
 </div>

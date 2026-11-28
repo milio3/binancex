@@ -2,35 +2,37 @@
 {% block title %}Libro Maestro de Transacciones — BinanceX{% endblock %}
 
 {% block content %}
-<section class="space-y-2 max-w-prose">
-  <h1 class="text-[32px] font-bold tracking-tight text-[#F0F2F5]">Libro Maestro de Transacciones</h1>
-  <p class="text-lg text-[#C4CBD4]">
-    Explora todas las operaciones consolidadas (Spot, Convert, Earn, Airdrops, Polvo BNB, Fiat y Retiros). En los retiros cripto puedes alternar si corresponden a tu propia cartera o a pago gravable.
-  </p>
+<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+  <div>
+    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Libro Maestro de Transacciones</h1>
+    <p class="text-base text-[#C4CBD4]">
+      Operaciones consolidadas API + CSV. En retiros cripto puedes alternar entre traspaso propio o pago gravable.
+    </p>
+  </div>
 </section>
 
-<!-- Barra de filtros HTMX -->
-<section class="bg-[#20252C] border border-white/10 rounded-xl p-6">
+<!-- Barra de filtros HTMX (con tamaño de página para caber sin scroll) -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-4">
   <form
     id="filtros-tx"
     hx-get="/api/v1/transacciones/tabla"
     hx-target="#contenedor-tabla-tx"
-    hx-trigger="change, submit, keyup delay:350ms from:#filtro-q"
-    class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-5 items-end"
+    hx-trigger="change, submit, keyup delay:350ms from:#filtro-q, keyup delay:350ms from:#filtro-moneda"
+    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 items-end"
   >
-    <div class="space-y-2">
-      <label for="filtro-anio" class="block text-base font-medium text-[#C4CBD4]">Año Fiscal</label>
-      <select id="filtro-anio" name="anio" class="w-full h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5]">
-        <option value="">Todos los años</option>
+    <div class="space-y-1.5">
+      <label for="filtro-anio" class="block text-[15px] font-medium text-[#C4CBD4]">Año Fiscal</label>
+      <select id="filtro-anio" name="anio" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+        <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Todos los años</option>
         {% for a in anios %}
         <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
         {% endfor %}
       </select>
     </div>
 
-    <div class="space-y-2">
-      <label for="filtro-tipo" class="block text-base font-medium text-[#C4CBD4]">Tipo de Operación</label>
-      <select id="filtro-tipo" name="tipo" class="w-full h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5]">
+    <div class="space-y-1.5">
+      <label for="filtro-tipo" class="block text-[15px] font-medium text-[#C4CBD4]">Tipo</label>
+      <select id="filtro-tipo" name="tipo" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
         <option value="">Todos los tipos</option>
         {% for t in tipos %}
         <option value="{{ t }}">{{ t }}</option>
@@ -38,20 +40,20 @@
       </select>
     </div>
 
-    <div class="space-y-2">
-      <label for="filtro-moneda" class="block text-base font-medium text-[#C4CBD4]">Moneda (ej. BTC)</label>
+    <div class="space-y-1.5">
+      <label for="filtro-moneda" class="block text-[15px] font-medium text-[#C4CBD4]">Moneda</label>
       <input
         id="filtro-moneda"
         name="moneda"
         type="text"
         placeholder="BTC, ETH, BNB..."
-        class="w-full h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5] placeholder-[#6D7785]"
+        class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
     </div>
 
-    <div class="space-y-2">
-      <label for="filtro-origen" class="block text-base font-medium text-[#C4CBD4]">Origen Dato</label>
-      <select id="filtro-origen" name="origen" class="w-full h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5]">
+    <div class="space-y-1.5">
+      <label for="filtro-origen" class="block text-[15px] font-medium text-[#C4CBD4]">Origen</label>
+      <select id="filtro-origen" name="origen" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
         <option value="">Todos</option>
         <option value="CONCILIADO_API_CSV">Conciliado API + CSV</option>
         <option value="SOLO_API">Solo API</option>
@@ -59,24 +61,33 @@
       </select>
     </div>
 
-    <div class="space-y-2">
-      <label for="filtro-q" class="block text-base font-medium text-[#C4CBD4]">Buscar TxID / Order / Nota</label>
+    <div class="space-y-1.5">
+      <label for="filtro-q" class="block text-[15px] font-medium text-[#C4CBD4]">Buscar TxID / Nota</label>
       <input
         id="filtro-q"
         name="q"
         type="search"
         placeholder="Buscar texto..."
-        class="w-full h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5] placeholder-[#6D7785]"
+        class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
+    </div>
+
+    <div class="space-y-1.5">
+      <label for="filtro-tamano" class="block text-[15px] font-medium text-[#C4CBD4]">Filas / pág.</label>
+      <select id="filtro-tamano" name="tamano" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
+        <option value="10" selected>10 filas</option>
+        <option value="25">25 filas</option>
+        <option value="50">50 filas</option>
+      </select>
     </div>
   </form>
 </section>
 
 <div
   id="contenedor-tabla-tx"
-  hx-get="/api/v1/transacciones/tabla{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
+  hx-get="/api/v1/transacciones/tabla?tamano=10{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}"
   hx-trigger="load"
-  class="bg-[#20252C] border border-white/10 rounded-xl p-6"
+  class="bg-[#20252C] border border-white/10 rounded-xl p-5"
 >
   <p class="text-base text-[#ADB6C2]">Cargando Libro Maestro...</p>
 </div>

@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import parsear_anio_opcional
 from app.core.database import get_db
 from app.models.transacciones import TransaccionUnificada
 from app.schemas.transacciones import PaginaTransacciones, TransaccionOut
@@ -73,7 +74,7 @@ def _consultar_transacciones_filtradas(
 
 @router.get("", response_model=PaginaTransacciones)
 def listar_transacciones(
-    anio: int | None = Query(default=None),
+    anio: str | None = Query(default=None),
     tipo: str | None = Query(default=None),
     moneda: str | None = Query(default=None),
     origen: str | None = Query(default=None),
@@ -83,7 +84,8 @@ def listar_transacciones(
     db: Session = Depends(get_db),
 ) -> PaginaTransacciones:
     """Devuelve transacciones paginadas en JSON."""
-    total, items = _consultar_transacciones_filtradas(db, anio, tipo, moneda, origen, q, pagina, tamano)
+    anio_int = parsear_anio_opcional(anio)
+    total, items = _consultar_transacciones_filtradas(db, anio_int, tipo, moneda, origen, q, pagina, tamano)
     total_paginas = max(ceil(total / tamano), 1)
     return PaginaTransacciones(
         total=total,
@@ -97,17 +99,18 @@ def listar_transacciones(
 @router.get("/tabla", response_class=HTMLResponse)
 def fragmento_tabla_transacciones(
     request: Request,
-    anio: int | None = Query(default=None),
+    anio: str | None = Query(default=None),
     tipo: str | None = Query(default=None),
     moneda: str | None = Query(default=None),
     origen: str | None = Query(default=None),
     q: str | None = Query(default=None),
     pagina: int = Query(default=1, ge=1),
-    tamano: int = Query(default=50, ge=1, le=200),
+    tamano: int = Query(default=10, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Fragmento HTML HTMX de la tabla paginada de transacciones."""
-    total, items = _consultar_transacciones_filtradas(db, anio, tipo, moneda, origen, q, pagina, tamano)
+    anio_int = parsear_anio_opcional(anio)
+    total, items = _consultar_transacciones_filtradas(db, anio_int, tipo, moneda, origen, q, pagina, tamano)
     total_paginas = max(ceil(total / tamano), 1)
     return templates.TemplateResponse(
         request=request,
@@ -118,7 +121,7 @@ def fragmento_tabla_transacciones(
             "pagina": pagina,
             "tamano": tamano,
             "total_paginas": total_paginas,
-            "anio": anio,
+            "anio": anio_int,
             "tipo": tipo or "",
             "moneda": moneda or "",
             "origen": origen or "",

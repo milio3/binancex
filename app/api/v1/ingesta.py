@@ -2,10 +2,12 @@
 
 from datetime import UTC, datetime
 import html
+from math import ceil
 from threading import Lock
+import time
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
@@ -13,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import ahora_madrid, obtener_configuracion
 from app.core.database import SessionLocal, get_db
-from app.models.boveda import EstadoSincronizacion
+from app.models.boveda import ArchivoBoveda, EstadoSincronizacion
 from app.models.fiscal import InstantaneaSaldo
 from app.models.transacciones import EventoApiCrudo
 from app.services.cliente_binance import ClienteBinance, ErrorApiBinance
@@ -34,6 +36,21 @@ _estado_sync: dict[str, Any] = {
     "resultado": None,
     "error": None,
     "progreso": None,
+}
+
+_lock_recalculo = Lock()
+_estado_recalculo: dict[str, Any] = {
+    "en_curso": False,
+    "porcentaje": 0.0,
+    "fase_actual_indice": 0,
+    "total_fases": 3,
+    "fase_actual_nombre": "En espera de consolidación",
+    "detalle_actual": "Listo para conciliar API + CSV, valorar en EUR y calcular FIFO AEAT.",
+    "transcurrido_seg": 0,
+    "restante_estimado_seg": None,
+    "actualizado_en": None,
+    "resultado": None,
+    "error": None,
 }
 
 
@@ -351,28 +368,204 @@ def consultar_estado_sincronizacion(request: Request, db: Session = Depends(get_
     }
 
 
-@router.post("/proceso/recalcular")
-def recalcular_pipeline_completo(
-    request: Request,
-    sin_red: bool = Form(default=False),
-    db: Session = Depends(get_db),
-):
-    """Ejecuta reconciliación API+CSV, valoración en EUR y recálculo estricto FIFO AEAT."""
-    rec = ejecutar_reconciliacion(db)
-    with ClienteBinance() as cliente:
-        val = valorar_transacciones_eur(db, cliente_binance=cliente, permitir_red=not sin_red)
-    fifo = recalcular_fiscal_fifo(db)
+def construir_contexto_boveda(db: Session, pagina: int = 1, tamano: int = 7) -> dict[str, Any]:
+    """Devuelve archivos de bóveda paginados para mantener vistas compactas sin scroll."""
+    total = int(db.scalar(select(func.count(ArchivoBoveda.id))) or 0)
+    total_paginas = max(ceil(total / tamano), 1)
+    pagina_ok = min(max(pagina, 1), total_paginas)
+    archivos = db.scalars(
+        select(ArchivoBoveda)
+        .order_by(ArchivoBoveda.id.desc())
+        .offset((pagina_ok - 1) * tamano)
+        .limit(tamano)
+    ).all()
+    return {
+        "archivos": list(archivos),
+        "boveda_total": total,
+        "boveda_pagina": pagina_ok,
+        "boveda_tamano": tamano,
+        "boveda_total_paginas": total_paginas,
+    }
 
-    if "HX-Request" in request.headers:
-        return HTMLResponse(
-            _render_banner_html(
-                "Pipeline contable y fiscal AEAT completado",
+
+def construir_contexto_estado_recalculo() -> dict[str, Any]:
+    """Snapshot seguro del estado del pipeline de consolidación y FIFO."""
+    with _lock_recalculo:
+        snap = dict(_estado_recalculo)
+    return {
+        "recalculo": snap,
+        "recalculo_transcurrido_txt": _formatear_duracion(snap.get("transcurrido_seg") or 0),
+        "recalculo_restante_txt": _formatear_duracion(snap.get("restante_estimado_seg")),
+    }
+
+
+def _actualizar_progreso_recalculo(
+    inicio_mono: float,
+    fase_idx: int,
+    fase_nombre: str,
+    base_pct: float,
+    peso_pct: float,
+    actual: int,
+    total: int,
+    detalle: str,
+) -> None:
+    frac = max(0.0, min(1.0, actual / max(total, 1)))
+    porcentaje = round(min(99.5, base_pct + peso_pct * frac), 1)
+    transcurrido = max(0, int(time.monotonic() - inicio_mono))
+    restante: int | None = None
+    if porcentaje >= 3.0 and transcurrido >= 2:
+        restante = max(1, int(transcurrido * (100.0 - porcentaje) / porcentaje))
+
+    with _lock_recalculo:
+        _estado_recalculo["porcentaje"] = porcentaje
+        _estado_recalculo["fase_actual_indice"] = fase_idx
+        _estado_recalculo["fase_actual_nombre"] = fase_nombre
+        _estado_recalculo["detalle_actual"] = detalle
+        _estado_recalculo["transcurrido_seg"] = transcurrido
+        _estado_recalculo["restante_estimado_seg"] = restante
+        _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+
+
+def _ejecutar_pipeline_con_progreso(db: Session, sin_red: bool) -> dict[str, Any]:
+    inicio_mono = time.monotonic()
+    with _lock_recalculo:
+        _estado_recalculo["en_curso"] = True
+        _estado_recalculo["porcentaje"] = 1.0
+        _estado_recalculo["fase_actual_indice"] = 1
+        _estado_recalculo["fase_actual_nombre"] = "Reconciliación API + CSV"
+        _estado_recalculo["detalle_actual"] = "Cruzando operaciones sin duplicados..."
+        _estado_recalculo["transcurrido_seg"] = 0
+        _estado_recalculo["restante_estimado_seg"] = None
+        _estado_recalculo["resultado"] = None
+        _estado_recalculo["error"] = None
+        _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+
+    try:
+        rec = ejecutar_reconciliacion(
+            db,
+            progreso_callback=lambda a, t, d: _actualizar_progreso_recalculo(
+                inicio_mono, 1, "Reconciliación API + CSV", 0.0, 15.0, a, t, d
+            ),
+        )
+        with ClienteBinance() as cliente:
+            val = valorar_transacciones_eur(
+                db,
+                cliente_binance=cliente,
+                permitir_red=not sin_red,
+                progreso_callback=lambda a, t, d: _actualizar_progreso_recalculo(
+                    inicio_mono, 2, "Valoración Histórica EUR", 15.0, 70.0, a, t, d
+                ),
+            )
+        fifo = recalcular_fiscal_fifo(
+            db,
+            progreso_callback=lambda a, t, d: _actualizar_progreso_recalculo(
+                inicio_mono, 3, "Motor Fiscal FIFO AEAT", 85.0, 15.0, a, t, d
+            ),
+        )
+        resultado = {"reconciliacion": rec, "valoracion_eur": val, "fifo": fifo}
+        transcurrido = max(0, int(time.monotonic() - inicio_mono))
+        with _lock_recalculo:
+            _estado_recalculo["en_curso"] = False
+            _estado_recalculo["porcentaje"] = 100.0
+            _estado_recalculo["fase_actual_indice"] = 3
+            _estado_recalculo["fase_actual_nombre"] = "Consolidación completada"
+            _estado_recalculo["detalle_actual"] = (
                 f"Transacciones unificadas: {rec['total_unificadas']} "
                 f"(Conciliadas API+CSV: {rec['conciliadas_api_csv']}, Solo API: {rec['solo_api']}, Solo CSV: {rec['solo_csv']}) · "
                 f"Valoradas EUR: {val['valoradas_eur']} · "
-                f"Transmisiones FIFO: {fifo['total_transmisiones_fifo']} (Huecos: {fifo['huecos_fifo']}).",
-                "warning" if fifo["huecos_fifo"] else "success",
+                f"Transmisiones FIFO: {fifo['total_transmisiones_fifo']} (Huecos: {fifo['huecos_fifo']})."
             )
+            _estado_recalculo["transcurrido_seg"] = transcurrido
+            _estado_recalculo["restante_estimado_seg"] = 0
+            _estado_recalculo["resultado"] = resultado
+            _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        return resultado
+    except Exception as exc:
+        transcurrido = max(0, int(time.monotonic() - inicio_mono))
+        with _lock_recalculo:
+            _estado_recalculo["en_curso"] = False
+            _estado_recalculo["error"] = str(exc)
+            _estado_recalculo["detalle_actual"] = f"Error durante el recálculo: {exc}"
+            _estado_recalculo["transcurrido_seg"] = transcurrido
+            _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        raise
+
+
+def _tarea_recalculo_en_segundo_plano(sin_red: bool) -> None:
+    try:
+        with SessionLocal() as db:
+            _ejecutar_pipeline_con_progreso(db, sin_red=sin_red)
+    except Exception:
+        pass
+
+
+@router.get("/ingesta/boveda", response_class=HTMLResponse)
+def fragmento_tabla_boveda(
+    request: Request,
+    pagina: int = Query(default=1, ge=1),
+    tamano: int = Query(default=7, ge=1, le=50),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Devuelve la tabla paginada de archivos custodiados en la bóveda SHA-256."""
+    return templates.TemplateResponse(
+        request=request,
+        name="fragments/tabla_boveda.html",
+        context=construir_contexto_boveda(db, pagina=pagina, tamano=tamano),
+    )
+
+
+@router.get("/proceso/estado")
+def consultar_estado_recalculo(request: Request):
+    """Devuelve el progreso del pipeline de consolidación, valoración EUR y FIFO."""
+    ctx = construir_contexto_estado_recalculo()
+    if "HX-Request" in request.headers:
+        return templates.TemplateResponse(
+            request=request,
+            name="fragments/estado_recalculo.html",
+            context=ctx,
+        )
+    return ctx["recalculo"]
+
+
+@router.post("/proceso/recalcular")
+def recalcular_pipeline_completo(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    sin_red: bool = Form(default=False),
+    segundo_plano: bool = Form(default=False),
+    db: Session = Depends(get_db),
+):
+    """Ejecuta reconciliación API+CSV, valoración en EUR y recálculo estricto FIFO AEAT."""
+    if segundo_plano:
+        with _lock_recalculo:
+            if not _estado_recalculo["en_curso"]:
+                _estado_recalculo["en_curso"] = True
+                _estado_recalculo["porcentaje"] = 1.0
+                _estado_recalculo["fase_actual_indice"] = 1
+                _estado_recalculo["fase_actual_nombre"] = "Iniciando consolidación"
+                _estado_recalculo["detalle_actual"] = "Preparando reconciliación API + CSV..."
+                _estado_recalculo["transcurrido_seg"] = 0
+                _estado_recalculo["restante_estimado_seg"] = None
+                _estado_recalculo["resultado"] = None
+                _estado_recalculo["error"] = None
+                _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+                background_tasks.add_task(_tarea_recalculo_en_segundo_plano, sin_red)
+
+        if "HX-Request" in request.headers:
+            return templates.TemplateResponse(
+                request=request,
+                name="fragments/estado_recalculo.html",
+                context=construir_contexto_estado_recalculo(),
+            )
+        return JSONResponse({"ok": True, "en_curso": True})
+
+    resultado = _ejecutar_pipeline_con_progreso(db, sin_red=sin_red)
+
+    if "HX-Request" in request.headers:
+        return templates.TemplateResponse(
+            request=request,
+            name="fragments/estado_recalculo.html",
+            context=construir_contexto_estado_recalculo(),
         )
 
-    return {"reconciliacion": rec, "valoracion_eur": val, "fifo": fifo}
+    return resultado

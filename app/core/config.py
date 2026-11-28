@@ -16,6 +16,21 @@ def ahora_madrid() -> datetime:
     return datetime.now(ZONA_HORARIA_MADRID)
 
 
+def parsear_anio_opcional(valor: str | int | None) -> int | None:
+    """Convierte parámetros de año HTML (incluyendo cadena vacía) en int o None."""
+    if valor is None:
+        return None
+    if isinstance(valor, int):
+        return valor
+    texto = valor.strip()
+    if not texto:
+        return None
+    try:
+        return int(texto)
+    except ValueError:
+        return None
+
+
 class Configuracion(BaseSettings):
     """Parámetros operativos cargados desde variables de entorno y fichero .env."""
 
@@ -26,7 +41,7 @@ class Configuracion(BaseSettings):
     )
 
     NOMBRE_APP: str = "BinanceX"
-    VERSION: str = "0.2.3"
+    VERSION: str = "0.3.0"
     ENTORNO: str = "desarrollo"
     PUERTO_APP: int = 8050
     TZ: str = "Europe/Madrid"

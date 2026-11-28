@@ -1,6 +1,7 @@
 """Motor de reconciliación determinista entre eventos API crudos y Libro Mayor CSV."""
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -550,8 +551,13 @@ def _coinciden_candidatos(api_c: _CandidatoTransaccion, csv_c: _CandidatoTransac
     return True
 
 
-def ejecutar_reconciliacion(db: Session) -> dict[str, int]:
+def ejecutar_reconciliacion(
+    db: Session,
+    progreso_callback: Callable[[int, int, str], None] | None = None,
+) -> dict[str, int]:
     """Reconcilia API + CSV en transacciones_unificadas sin duplicados y audita saldos."""
+    if progreso_callback is not None:
+        progreso_callback(0, 100, "Cargando eventos API y apuntes CSV...")
     # Preservar overrides manuales de usuario (ej. retiro marcado como no traspaso propio)
     overrides_previos = {
         t.clave_idempotencia: (t.es_traspaso_propio, t.notas)
@@ -626,8 +632,11 @@ def ejecutar_reconciliacion(db: Session) -> dict[str, int]:
                 ap.conciliado = True
 
     finales.sort(key=lambda c: (c.fecha_utc, c.clave_idempotencia))
+    total_finales = max(len(finales), 1)
 
-    for cand in finales:
+    for idx_f, cand in enumerate(finales, start=1):
+        if progreso_callback is not None and (idx_f % 500 == 0 or idx_f == len(finales)):
+            progreso_callback(idx_f, total_finales, f"Guardando Libro Maestro ({idx_f}/{len(finales)})...")
         traspaso = cand.es_traspaso_propio
         notas = cand.notas
         if cand.clave_idempotencia in overrides_previos:
@@ -662,8 +671,12 @@ def ejecutar_reconciliacion(db: Session) -> dict[str, int]:
         db.add(tx)
 
     db.flush()
+    if progreso_callback is not None:
+        progreso_callback(95, 100, "Calculando cuadre matemático de saldos...")
     recalcular_cuadre_saldos(db)
     db.commit()
+    if progreso_callback is not None:
+        progreso_callback(100, 100, f"Reconciliación completada ({len(finales)} operaciones).")
 
     return {
         "total_unificadas": len(finales),

@@ -1,0 +1,70 @@
+<div id="contenedor-cuadres-tabla" class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+      Página <strong>{{ pagina }}</strong> de <strong>{{ total_paginas }}</strong> ({{ total }} activos)
+    </p>
+    <div class="flex items-center gap-2">
+      {% if pagina > 1 %}
+      <button
+        type="button"
+        hx-get="/api/v1/auditoria/cuadres-tabla?pagina={{ pagina - 1 }}&tamano={{ tamano }}&estado={{ estado }}&moneda={{ moneda }}"
+        hx-target="#contenedor-cuadres-tabla"
+        hx-swap="outerHTML"
+        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+      >
+        Anterior
+      </button>
+      {% endif %}
+      {% if pagina < total_paginas %}
+      <button
+        type="button"
+        hx-get="/api/v1/auditoria/cuadres-tabla?pagina={{ pagina + 1 }}&tamano={{ tamano }}&estado={{ estado }}&moneda={{ moneda }}"
+        hx-target="#contenedor-cuadres-tabla"
+        hx-swap="outerHTML"
+        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+      >
+        Siguiente
+      </button>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if cuadres %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+          <th class="py-3 px-4 font-semibold">Moneda</th>
+          <th class="py-3 px-4 font-semibold text-right">Saldo API</th>
+          <th class="py-3 px-4 font-semibold text-right">Neto CSV</th>
+          <th class="py-3 px-4 font-semibold text-right">Libro Maestro</th>
+          <th class="py-3 px-4 font-semibold text-right">Diferencia</th>
+          <th class="py-3 px-4 font-semibold">Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in cuadres %}
+        <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
+          <td class="py-2.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ c.moneda }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_api }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_csv_neto }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ c.saldo_libro_maestro }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.diferencia }}</td>
+          <td class="py-2.5 px-4">
+            {% if c.estado == 'CUADRADO' %}
+            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">CUADRADO</span>
+            {% elif c.estado == 'SOLO_HISTORICO' %}
+            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30">SOLO HISTÓRICO</span>
+            {% else %}
+            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#FF9292]/15 text-[#FF9292] border border-[#FF9292]/30">DESCUADRE</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-base text-[#ADB6C2]">No hay activos que coincidan con el filtro seleccionado.</p>
+  {% endif %}
+</div>

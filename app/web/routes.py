@@ -9,14 +9,19 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.v1.ingesta import construir_contexto_estado_sync
-from app.core.config import obtener_configuracion
+from app.api.v1.auditoria import consultar_cuadres_paginados, consultar_lotes_paginados
+from app.api.v1.ingesta import (
+    construir_contexto_boveda,
+    construir_contexto_estado_recalculo,
+    construir_contexto_estado_sync,
+)
+from app.core.config import obtener_configuracion, parsear_anio_opcional
 from app.core.database import get_db, verificar_integridad_sqlite
 from app.models.boveda import ArchivoBoveda
 from app.models.fiscal import LoteFifo, ResumenCuadreActivo
 from app.models.transacciones import TransaccionUnificada
 from app.services.boveda_documental import verificar_integridad_boveda
-from app.services.motor_fiscal_fifo import obtener_resumen_fiscal_anual
+from app.services.motor_fiscal_fifo import obtener_datos_analiticos, obtener_resumen_fiscal_anual
 
 router = APIRouter(tags=["Web UI"])
 templates = Jinja2Templates(directory="app/web/templates")
@@ -34,12 +39,13 @@ def _anios_disponibles(db: Session) -> list[int]:
 @router.get("/", response_class=HTMLResponse)
 def vista_dashboard(
     request: Request,
-    anio: int | None = Query(default=None),
+    anio: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     cfg = obtener_configuracion()
+    anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
-    resumen = obtener_resumen_fiscal_anual(db, anio=anio)
+    resumen = obtener_resumen_fiscal_anual(db, anio=anio_int)
     total_archivos = int(db.scalar(select(func.count(ArchivoBoveda.id))) or 0)
     descuadres = int(
         db.scalar(
@@ -50,7 +56,7 @@ def vista_dashboard(
     ultimas_tx = db.scalars(
         select(TransaccionUnificada)
         .order_by(TransaccionUnificada.fecha_utc.desc(), TransaccionUnificada.id.desc())
-        .limit(8)
+        .limit(6)
     ).all()
     return templates.TemplateResponse(
         request=request,
@@ -59,7 +65,7 @@ def vista_dashboard(
             "pagina_activa": "dashboard",
             "version": cfg.VERSION,
             "anios": anios,
-            "anio_seleccionado": anio,
+            "anio_seleccionado": anio_int,
             "resumen": resumen,
             "total_archivos_boveda": total_archivos,
             "descuadres": descuadres,
@@ -71,8 +77,9 @@ def vista_dashboard(
 @router.get("/ingesta", response_class=HTMLResponse)
 def vista_ingesta(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
     cfg = obtener_configuracion()
-    archivos = db.scalars(select(ArchivoBoveda).order_by(ArchivoBoveda.id.desc()).limit(50)).all()
     contexto_sync = construir_contexto_estado_sync(db)
+    contexto_recalculo = construir_contexto_estado_recalculo()
+    contexto_boveda = construir_contexto_boveda(db, pagina=1, tamano=7)
     return templates.TemplateResponse(
         request=request,
         name="pages/ingesta.html",
@@ -81,8 +88,9 @@ def vista_ingesta(request: Request, db: Session = Depends(get_db)) -> HTMLRespon
             "version": cfg.VERSION,
             "api_configurada": bool(cfg.BINANCE_API_KEY and cfg.BINANCE_API_SECRET),
             "fecha_inicio_defecto": cfg.FECHA_INICIO_HISTORIAL,
-            "archivos": archivos,
             **contexto_sync,
+            **contexto_recalculo,
+            **contexto_boveda,
         },
     )
 
@@ -90,10 +98,11 @@ def vista_ingesta(request: Request, db: Session = Depends(get_db)) -> HTMLRespon
 @router.get("/transacciones", response_class=HTMLResponse)
 def vista_transacciones(
     request: Request,
-    anio: int | None = Query(default=None),
+    anio: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     cfg = obtener_configuracion()
+    anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
     tipos = [
         "COMPRA",
@@ -116,8 +125,33 @@ def vista_transacciones(
             "pagina_activa": "transacciones",
             "version": cfg.VERSION,
             "anios": anios,
-            "anio_seleccionado": anio,
+            "anio_seleccionado": anio_int,
             "tipos": tipos,
+        },
+    )
+
+
+@router.get("/graficas", response_class=HTMLResponse)
+def vista_graficas(
+    request: Request,
+    anio: str | None = Query(default=None),
+    moneda: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    cfg = obtener_configuracion()
+    anio_int = parsear_anio_opcional(anio)
+    anios = _anios_disponibles(db)
+    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=moneda)
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/graficas.html",
+        context={
+            "pagina_activa": "graficas",
+            "version": cfg.VERSION,
+            "anios": anios,
+            "anio_seleccionado": anio_int,
+            "moneda_seleccionada": (moneda or "").strip().upper(),
+            "analitica": analitica,
         },
     )
 
@@ -125,23 +159,24 @@ def vista_transacciones(
 @router.get("/informes", response_class=HTMLResponse)
 def vista_informes(
     request: Request,
-    anio: int | None = Query(default=None),
+    anio: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     cfg = obtener_configuracion()
+    anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
-    resumen = obtener_resumen_fiscal_anual(db, anio=anio)
+    resumen = obtener_resumen_fiscal_anual(db, anio=anio_int)
     catalogo_informes: list[dict[str, Any]] = [
-        {"id": "01", "nombre": "Resumen Fiscal AEAT", "desc": "Casillas clave de Base del Ahorro, Earn, Airdrops y Comisiones."},
-        {"id": "02", "nombre": "Ganancias de Capital (FIFO)", "desc": "Desglose lote a lote de cada venta, permuta y fee en cripto."},
-        {"id": "03", "nombre": "Ingresos Earn, Staking y Airdrops", "desc": "Rendimientos pasivos valorados en EUR en la fecha de abono."},
-        {"id": "04", "nombre": "Libro Maestro de Transacciones", "desc": "Registro completo unificado API + CSV con metadatos y contravalor EUR."},
-        {"id": "05", "nombre": "Comisiones y Fees Pagadas", "desc": "Todas las comisiones de trading, red blockchain y Fiat."},
-        {"id": "06", "nombre": "Trazabilidad Fiat y Blockchain", "desc": "Depósitos y retiros SEPA/tarjeta y transferencias on-chain con TxID."},
-        {"id": "07", "nombre": "Inventario y Lotes FIFO Vivos", "desc": "Coste y fecha original de tus activos restantes al salir de Binance."},
-        {"id": "08", "nombre": "Tenencias Anuales (Ref. Modelo 721)", "desc": "Unidades en cartera al cierre del 31 de diciembre de cada ejercicio."},
-        {"id": "09", "nombre": "Disposiciones No Gravables", "desc": "Movimientos internos entre wallets y retiros a autocustodia propia."},
-        {"id": "10", "nombre": "Auditoría de Cuadre y Bóveda SHA-256", "desc": "Verificación matemática de saldos y huella criptográfica de archivos."},
+        {"id": "01", "nombre": "Resumen Fiscal AEAT", "desc": "Casillas de Base del Ahorro, Earn, Airdrops y Comisiones."},
+        {"id": "02", "nombre": "Ganancias de Capital (FIFO)", "desc": "Desglose lote a lote de cada venta, permuta y fee."},
+        {"id": "03", "nombre": "Ingresos Earn y Airdrops", "desc": "Rendimientos pasivos valorados en EUR en su fecha."},
+        {"id": "04", "nombre": "Libro Maestro Completo", "desc": "Registro unificado API + CSV con contravalor EUR."},
+        {"id": "05", "nombre": "Comisiones y Fees Pagadas", "desc": "Comisiones de trading, red blockchain y Fiat."},
+        {"id": "06", "nombre": "Trazabilidad Fiat y On-Chain", "desc": "Depósitos/retiros SEPA, tarjeta y transferencias TxID."},
+        {"id": "07", "nombre": "Inventario Lotes FIFO Vivos", "desc": "Coste y fecha original de activos restantes."},
+        {"id": "08", "nombre": "Tenencias Anuales (Mod. 721)", "desc": "Unidades en cartera al 31 de diciembre por ejercicio."},
+        {"id": "09", "nombre": "Disposiciones No Gravables", "desc": "Movimientos internos y retiros a autocustodia propia."},
+        {"id": "10", "nombre": "Auditoría y Bóveda SHA-256", "desc": "Cuadre matemático de saldos y huella criptográfica."},
     ]
     return templates.TemplateResponse(
         request=request,
@@ -150,7 +185,7 @@ def vista_informes(
             "pagina_activa": "informes",
             "version": cfg.VERSION,
             "anios": anios,
-            "anio_seleccionado": anio,
+            "anio_seleccionado": anio_int,
             "resumen": resumen,
             "catalogo_informes": catalogo_informes,
         },
@@ -160,28 +195,26 @@ def vista_informes(
 @router.get("/auditoria", response_class=HTMLResponse)
 def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
     cfg = obtener_configuracion()
-    cuadres = db.scalars(select(ResumenCuadreActivo).order_by(ResumenCuadreActivo.moneda.asc())).all()
-    lotes = db.scalars(
-        select(LoteFifo)
-        .where(LoteFifo.cantidad_disponible > 0)
-        .order_by(LoteFifo.moneda.asc(), LoteFifo.fecha_adquisicion_utc.asc())
-    ).all()
+    lotes_todos = db.scalars(select(LoteFifo).where(LoteFifo.cantidad_disponible > 0)).all()
     estado_sqlite = verificar_integridad_sqlite(db)
     estado_boveda = verificar_integridad_boveda(db)
     coste_total_vivo = sum(
-        ((l.cantidad_disponible * l.coste_unitario_eur) for l in lotes),
+        ((l.cantidad_disponible * l.coste_unitario_eur) for l in lotes_todos),
         Decimal("0"),
     ).quantize(Decimal("0.01"))
+    ctx_cuadres = consultar_cuadres_paginados(db, pagina=1, tamano=8)
+    ctx_lotes = consultar_lotes_paginados(db, pagina=1, tamano=8)
     return templates.TemplateResponse(
         request=request,
         name="pages/auditoria.html",
         context={
             "pagina_activa": "auditoria",
             "version": cfg.VERSION,
-            "cuadres": cuadres,
-            "lotes_vivos": lotes,
+            "total_lotes_vivos": len(lotes_todos),
             "coste_total_vivo": coste_total_vivo,
             "estado_sqlite": estado_sqlite,
             "estado_boveda": estado_boveda,
+            "ctx_cuadres": ctx_cuadres,
+            "ctx_lotes": ctx_lotes,
         },
     )

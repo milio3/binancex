@@ -2,78 +2,90 @@
 {% block title %}Informes Estilo Summ — BinanceX{% endblock %}
 
 {% block content %}
-<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-  <div class="space-y-2 max-w-prose">
-    <h1 class="text-[32px] font-bold tracking-tight text-[#F0F2F5]">Centro de Informes Fiscales AEAT</h1>
-    <p class="text-lg text-[#C4CBD4]">
-      Descarga gratuita y local de la suite completa de 10 informes equivalentes a Summ para tu asesor, Hacienda (IRPF) y custodia post-cierre.
+<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+  <div>
+    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Centro de Informes Fiscales AEAT</h1>
+    <p class="text-base text-[#C4CBD4]">
+      Suite completa de 10 informes equivalentes a Summ en local para IRPF, asesoría y custodia post-cierre.
     </p>
   </div>
 
-  <form method="get" action="/informes" class="flex items-center gap-3">
-    <label for="anio_informes" class="text-base font-medium text-[#C4CBD4]">Periodo:</label>
-    <select
-      id="anio_informes"
-      name="anio"
-      onchange="this.form.submit()"
-      class="h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5] tabular-nums"
-    >
-      <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
-      {% for a in anios %}
-      <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
-      {% endfor %}
-    </select>
-  </form>
-</section>
+  <div class="flex flex-wrap items-center gap-3">
+    <form method="get" action="/informes" class="flex items-center gap-2.5">
+      <label for="anio_informes" class="text-[15px] font-medium text-[#C4CBD4]">Periodo:</label>
+      <select
+        id="anio_informes"
+        name="anio"
+        onchange="this.form.submit()"
+        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
+      >
+        <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
+        {% for a in anios %}
+        <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+    </form>
 
-<!-- Botonera principal de descarga -->
-<section class="bg-[#20252C] border border-white/10 rounded-xl p-7 flex flex-wrap items-center justify-between gap-6">
-  <div class="space-y-1">
-    <h2 class="text-2xl font-semibold text-[#F0F2F5]">
-      Paquete Completo ({% if anio_seleccionado %}Ejercicio {{ anio_seleccionado }}{% else %}Todos los años{% endif %})
-    </h2>
-    <p class="text-base text-[#C4CBD4] tabular-nums">
-      {{ resumen.total_transacciones }} operaciones · Ganancia/Pérdida Neta: {{ resumen.ganancia_patrimonial_neta_eur }} € · Earn: {{ resumen.ingresos_earn_eur }} €
-    </p>
-  </div>
-
-  <div class="flex flex-wrap items-center gap-4">
     <a
       href="/api/v1/informes/descargar/xlsx{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2.5 h-12 px-6 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-base font-semibold"
+      class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-[15px] font-semibold"
     >
-      Libro Excel (.xlsx)
+      Excel (.xlsx)
     </a>
     <a
       href="/api/v1/informes/descargar/csv-zip{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2.5 h-12 px-6 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/15 text-[#F0F2F5] text-base font-semibold"
+      class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/15 text-[#F0F2F5] text-[15px] font-semibold"
     >
-      10 CSVs en ZIP
+      10 CSVs (ZIP)
     </a>
     <a
       href="/api/v1/informes/descargar/html{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
       target="_blank"
-      class="inline-flex items-center gap-2.5 h-12 px-6 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/15 text-[#7DD9A5] text-base font-semibold"
+      class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/15 text-[#7DD9A5] text-[15px] font-semibold"
     >
-      Vista Imprimible / PDF
+      Vista Imprimible
     </a>
   </div>
 </section>
 
-<!-- Catálogo de los 10 informes incluidos -->
-<section class="grid grid-cols-1 md:grid-cols-2 gap-6">
-  {% for inf in catalogo_informes %}
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 flex items-start justify-between gap-4 hover:border-white/20 transition-colors">
-    <div class="space-y-2">
-      <span class="inline-flex px-3 py-1 rounded-full text-[15px] font-semibold bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 tabular-nums">
-        Hoja {{ inf.id }}
-      </span>
-      <h3 class="text-xl font-semibold text-[#F0F2F5]">{{ inf.nombre }}</h3>
-      <p class="text-base text-[#C4CBD4]">{{ inf.desc }}</p>
-    </div>
-    <span class="px-3 py-1 rounded-lg bg-[#7DD9A5]/15 text-[#7DD9A5] text-[15px] font-medium shrink-0">
-      Incluido
+<!-- Resumen KPI compacto del periodo seleccionado -->
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+    <span class="block text-[15px] text-[#ADB6C2]">Operaciones</span>
+    <span class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ resumen.total_transacciones }}</span>
+  </div>
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+    <span class="block text-[15px] text-[#ADB6C2]">Ganancia / Pérdida Neta</span>
+    <span class="text-2xl font-bold tabular-nums font-mono {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+      {{ resumen.ganancia_patrimonial_neta_eur }} €
     </span>
+  </div>
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+    <span class="block text-[15px] text-[#ADB6C2]">Ingresos Earn</span>
+    <span class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono">{{ resumen.ingresos_earn_eur }} €</span>
+  </div>
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+    <span class="block text-[15px] text-[#ADB6C2]">Comisiones</span>
+    <span class="text-2xl font-bold text-[#F2CC7D] tabular-nums font-mono">{{ resumen.comisiones_totales_eur }} €</span>
+  </div>
+</section>
+
+<!-- Catálogo de los 10 informes en rejilla 5x2 para ver todos a la vez sin scroll -->
+<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+  {% for inf in catalogo_informes %}
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-3 hover:border-white/20 transition-colors">
+    <div class="space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="inline-flex px-2.5 py-0.5 rounded-full text-[15px] font-semibold bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 tabular-nums">
+          Hoja {{ inf.id }}
+        </span>
+        <span class="px-2.5 py-0.5 rounded-lg bg-[#7DD9A5]/15 text-[#7DD9A5] text-[15px] font-medium">
+          Incluido
+        </span>
+      </div>
+      <h3 class="text-lg font-semibold text-[#F0F2F5] leading-snug">{{ inf.nombre }}</h3>
+      <p class="text-[15px] text-[#C4CBD4] leading-snug">{{ inf.desc }}</p>
+    </div>
   </div>
   {% endfor %}
 </section>

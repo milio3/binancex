@@ -1,0 +1,60 @@
+<div id="contenedor-boveda-tabla" class="space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+      Página <strong>{{ boveda_pagina }}</strong> de <strong>{{ boveda_total_paginas }}</strong> ({{ boveda_total }} artefactos)
+    </p>
+    <div class="flex items-center gap-2">
+      {% if boveda_pagina > 1 %}
+      <button
+        type="button"
+        hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina - 1 }}&tamano={{ boveda_tamano }}"
+        hx-target="#contenedor-boveda-tabla"
+        hx-swap="outerHTML"
+        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+      >
+        Anterior
+      </button>
+      {% endif %}
+      {% if boveda_pagina < boveda_total_paginas %}
+      <button
+        type="button"
+        hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina + 1 }}&tamano={{ boveda_tamano }}"
+        hx-target="#contenedor-boveda-tabla"
+        hx-swap="outerHTML"
+        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+      >
+        Siguiente
+      </button>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if archivos %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+          <th class="py-2.5 px-3 font-semibold">Origen</th>
+          <th class="py-2.5 px-3 font-semibold">Archivo</th>
+          <th class="py-2.5 px-3 font-semibold text-right">Registros</th>
+          <th class="py-2.5 px-3 font-semibold">Huella SHA-256</th>
+          <th class="py-2.5 px-3 font-semibold">Archivado (Madrid)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for arq in archivos %}
+        <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
+          <td class="py-2.5 px-3 text-[15px] font-semibold text-[#8AB4F8]">{{ arq.tipo_origen }}</td>
+          <td class="py-2.5 px-3 text-[15px] text-[#F0F2F5]">{{ arq.nombre_archivo }}</td>
+          <td class="py-2.5 px-3 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ arq.registros_detectados }}</td>
+          <td class="py-2.5 px-3 text-[15px] text-[#ADB6C2] font-mono">{{ arq.sha256[:16] }}...</td>
+          <td class="py-2.5 px-3 text-[15px] text-[#ADB6C2] tabular-nums">{{ arq.creado_en_madrid[:19].replace('T', ' ') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-base text-[#ADB6C2]">Todavía no se ha archivado ningún fichero en la bóveda local.</p>
+  {% endif %}
+</div>

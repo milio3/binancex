@@ -1,5 +1,6 @@
 """Servicio de valoración histórica en EUR con caché SQLite, triangulación y BCE."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -43,6 +44,10 @@ class CotizadorEur:
         self.permitir_red = permitir_red
         self._bce_transport = bce_transport
         self._cache_memoria: dict[tuple[str, str], tuple[Decimal, str]] = {}
+        self._sin_cotizacion_cache: set[tuple[str, str]] = set()
+        self.consultas_red: int = 0
+        self.aciertos_cache: int = 0
+        self._nuevos_cache: int = 0
         self._cargar_cache_bd()
 
     def _cargar_cache_bd(self) -> None:
@@ -56,6 +61,7 @@ class CotizadorEur:
         if (mon, min_str) in self._cache_memoria:
             return
         self._cache_memoria[(mon, min_str)] = (precio_eur, fuente)
+        self._nuevos_cache += 1
         existente = self.db.scalar(
             select(CotizacionHistoricaEur).where(
                 CotizacionHistoricaEur.moneda == mon,
@@ -78,6 +84,7 @@ class CotizadorEur:
         ts_ms = int(fecha_utc.replace(tzinfo=UTC).timestamp() * 1000)
         for intervalo, margen_ms in [("1m", 120_000), ("1h", 3_600_000), ("1d", 86_400_000)]:
             try:
+                self.consultas_red += 1
                 velas = self.cliente.obtener_klines(
                     simbolo=simbolo,
                     intervalo=intervalo,
@@ -120,7 +127,10 @@ class CotizadorEur:
 
         min_str = _minuto_clave(fecha_utc)
         if (mon, min_str) in self._cache_memoria:
+            self.aciertos_cache += 1
             return self._cache_memoria[(mon, min_str)]
+        if (mon, min_str) in self._sin_cotizacion_cache:
+            return None, "SIN_COTIZACION"
 
         # 1. Par directo {MON}EUR
         directo = self._consultar_kline_precio(f"{mon}EUR", fecha_utc)
@@ -168,6 +178,7 @@ class CotizadorEur:
                 precio_v, fuente_v = self._cache_memoria[(mon, vecino)]
                 return precio_v, f"CACHE_CERCANO_{fuente_v}"
 
+        self._sin_cotizacion_cache.add((mon, min_str))
         return None, "SIN_COTIZACION"
 
 
@@ -176,6 +187,7 @@ def valorar_transacciones_eur(
     cliente_binance: ClienteBinance | None = None,
     permitir_red: bool = True,
     bce_transport: httpx.BaseTransport | None = None,
+    progreso_callback: Callable[[int, int, str], None] | None = None,
 ) -> dict[str, int]:
     """Valora en EUR todas las operaciones y comisiones del Libro Maestro."""
     cotizador = CotizadorEur(
@@ -190,8 +202,19 @@ def valorar_transacciones_eur(
 
     valoradas = 0
     sin_cotizacion = 0
+    total_tx = len(transacciones)
+    ultimo_commit_cache = 0
 
-    for tx in transacciones:
+    for idx_tx, tx in enumerate(transacciones, start=1):
+        if progreso_callback is not None and (idx_tx == 1 or idx_tx % 100 == 0 or idx_tx == total_tx):
+            progreso_callback(
+                idx_tx,
+                max(total_tx, 1),
+                f"Valorando EUR {idx_tx}/{total_tx} · Caché: {cotizador.aciertos_cache} · Red: {cotizador.consultas_red}",
+            )
+        if cotizador._nuevos_cache - ultimo_commit_cache >= 250:
+            db.commit()
+            ultimo_commit_cache = cotizador._nuevos_cache
         if tx.tipo_evento == "MOVIMIENTO_INTERNO":
             tx.valor_eur_operacion = Decimal("0")
             tx.valor_eur_comision = Decimal("0")

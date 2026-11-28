@@ -1,9 +1,12 @@
 """Endpoints de auditoría de saldos, lotes vivos FIFO y verificación SHA-256."""
 
+from math import ceil
 from typing import Any
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, verificar_integridad_sqlite
@@ -12,6 +15,107 @@ from app.schemas.fiscal import CuadreActivoOut, LoteFifoOut
 from app.services.boveda_documental import verificar_integridad_boveda
 
 router = APIRouter(prefix="/api/v1/auditoria", tags=["Auditoría"])
+templates = Jinja2Templates(directory="app/web/templates")
+
+
+def consultar_cuadres_paginados(
+    db: Session,
+    estado: str | None = None,
+    moneda: str | None = None,
+    pagina: int = 1,
+    tamano: int = 8,
+) -> dict[str, Any]:
+    stmt = select(ResumenCuadreActivo)
+    stmt_cnt = select(func.count(ResumenCuadreActivo.id))
+    if estado and estado.strip():
+        stmt = stmt.where(ResumenCuadreActivo.estado == estado.strip().upper())
+        stmt_cnt = stmt_cnt.where(ResumenCuadreActivo.estado == estado.strip().upper())
+    if moneda and moneda.strip():
+        m = f"%{moneda.strip().upper()}%"
+        stmt = stmt.where(ResumenCuadreActivo.moneda.ilike(m))
+        stmt_cnt = stmt_cnt.where(ResumenCuadreActivo.moneda.ilike(m))
+
+    total = int(db.scalar(stmt_cnt) or 0)
+    total_paginas = max(ceil(total / tamano), 1)
+    pagina_ok = min(pagina, total_paginas)
+    items = db.scalars(
+        stmt.order_by(ResumenCuadreActivo.moneda.asc())
+        .offset((pagina_ok - 1) * tamano)
+        .limit(tamano)
+    ).all()
+    return {
+        "cuadres": list(items),
+        "total": total,
+        "pagina": pagina_ok,
+        "tamano": tamano,
+        "total_paginas": total_paginas,
+        "estado": (estado or "").strip().upper(),
+        "moneda": (moneda or "").strip().upper(),
+    }
+
+
+def consultar_lotes_paginados(
+    db: Session,
+    moneda: str | None = None,
+    pagina: int = 1,
+    tamano: int = 8,
+) -> dict[str, Any]:
+    stmt = select(LoteFifo).where(LoteFifo.cantidad_disponible > 0)
+    stmt_cnt = select(func.count(LoteFifo.id)).where(LoteFifo.cantidad_disponible > 0)
+    if moneda and moneda.strip():
+        m = f"%{moneda.strip().upper()}%"
+        stmt = stmt.where(LoteFifo.moneda.ilike(m))
+        stmt_cnt = stmt_cnt.where(LoteFifo.moneda.ilike(m))
+
+    total = int(db.scalar(stmt_cnt) or 0)
+    total_paginas = max(ceil(total / tamano), 1)
+    pagina_ok = min(pagina, total_paginas)
+    items = db.scalars(
+        stmt.order_by(LoteFifo.moneda.asc(), LoteFifo.fecha_adquisicion_utc.asc())
+        .offset((pagina_ok - 1) * tamano)
+        .limit(tamano)
+    ).all()
+    return {
+        "lotes": list(items),
+        "total": total,
+        "pagina": pagina_ok,
+        "tamano": tamano,
+        "total_paginas": total_paginas,
+        "moneda": (moneda or "").strip().upper(),
+    }
+
+
+@router.get("/cuadres-tabla", response_class=HTMLResponse)
+def fragmento_cuadres_tabla(
+    request: Request,
+    estado: str | None = Query(default=None),
+    moneda: str | None = Query(default=None),
+    pagina: int = Query(default=1, ge=1),
+    tamano: int = Query(default=8, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    ctx = consultar_cuadres_paginados(db, estado=estado, moneda=moneda, pagina=pagina, tamano=tamano)
+    return templates.TemplateResponse(
+        request=request,
+        name="fragments/tabla_cuadres.html",
+        context=ctx,
+    )
+
+
+@router.get("/lotes-tabla", response_class=HTMLResponse)
+def fragmento_lotes_tabla(
+    request: Request,
+    moneda: str | None = Query(default=None),
+    pagina: int = Query(default=1, ge=1),
+    tamano: int = Query(default=8, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    ctx = consultar_lotes_paginados(db, moneda=moneda, pagina=pagina, tamano=tamano)
+    return templates.TemplateResponse(
+        request=request,
+        name="fragments/tabla_lotes.html",
+        context=ctx,
+    )
 
 
 @router.get("/cuadre")

@@ -11,33 +11,34 @@
 </head>
 <body class="min-h-screen bg-[#171A1F] text-[#F0F2F5] selection:bg-[#8AB4F8]/30">
   <div class="min-h-screen flex flex-col">
-    <!-- Barra de navegación superior ergonómica -->
+    <!-- Barra de navegación superior compacta QHD -->
     <header class="bg-[#20252C] border-b border-white/10 sticky top-0 z-30">
-      <div class="max-w-[1680px] mx-auto px-6 lg:px-10 h-20 flex items-center justify-between gap-6">
-        <a href="/" class="flex items-center gap-3 text-[#F0F2F5] hover:text-[#8AB4F8] transition-colors">
-          <span class="w-10 h-10 rounded-xl bg-[#8AB4F8]/15 border border-[#8AB4F8]/30 flex items-center justify-center text-[#8AB4F8]">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+      <div class="max-w-[1840px] mx-auto px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <a href="/" class="flex items-center gap-3 text-[#F0F2F5] hover:text-[#8AB4F8] transition-colors shrink-0">
+          <span class="w-9 h-9 rounded-xl bg-[#8AB4F8]/15 border border-[#8AB4F8]/30 flex items-center justify-center text-[#8AB4F8]">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 5.625c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
             </svg>
           </span>
           <div>
-            <span class="text-xl font-bold tracking-tight block leading-none">BinanceX</span>
-            <span class="text-[15px] text-[#ADB6C2] block mt-1">Bóveda AEAT · FIFO</span>
+            <span class="text-lg font-bold tracking-tight block leading-none">BinanceX</span>
+            <span class="text-[15px] text-[#ADB6C2] block leading-tight">Bóveda AEAT · FIFO</span>
           </div>
         </a>
 
-        <nav aria-label="Navegación principal" class="flex items-center gap-2 lg:gap-3 flex-wrap">
+        <nav aria-label="Navegación principal" class="flex items-center gap-1.5 lg:gap-2 flex-wrap">
           {% set nav_items = [
             ('/', 'dashboard', 'Panel Fiscal'),
             ('/ingesta', 'ingesta', 'Extracción API + CSV'),
             ('/transacciones', 'transacciones', 'Libro Maestro'),
+            ('/graficas', 'graficas', 'Informe Visual'),
             ('/informes', 'informes', 'Informes Summ'),
             ('/auditoria', 'auditoria', 'Auditoría y Lotes')
           ] %}
           {% for href, clave, etiqueta in nav_items %}
           <a
             href="{{ href }}"
-            class="h-12 px-5 rounded-lg inline-flex items-center gap-2 text-base font-medium transition-colors
+            class="h-11 px-4 rounded-lg inline-flex items-center text-[15px] font-medium transition-colors
             {% if pagina_activa == clave %}
               bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/35
             {% else %}
@@ -49,8 +50,8 @@
           {% endfor %}
         </nav>
 
-        <div class="hidden xl:flex items-center gap-3 text-[15px] text-[#ADB6C2] tabular-nums">
-          <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#282F38] border border-white/10">
+        <div class="hidden xl:flex items-center gap-3 text-[15px] text-[#ADB6C2] tabular-nums shrink-0">
+          <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#282F38] border border-white/10">
             <span class="w-2.5 h-2.5 rounded-full bg-[#7DD9A5]"></span>
             v{{ version }} · Europe/Madrid
           </span>
@@ -59,7 +60,7 @@
     </header>
 
     <!-- Contenido principal -->
-    <main class="flex-1 max-w-[1680px] w-full mx-auto px-6 lg:px-10 py-8 space-y-8">
+    <main class="flex-1 max-w-[1840px] w-full mx-auto px-6 lg:px-8 py-5 space-y-5">
       {% block content %}{% endblock %}
     </main>
   </div>

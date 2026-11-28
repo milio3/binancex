@@ -1,15 +1,15 @@
-<div class="space-y-5">
+<div class="space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-4">
-    <p class="text-base text-[#C4CBD4] tabular-nums">
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
       Mostrando página <strong>{{ pagina }}</strong> de <strong>{{ total_paginas }}</strong> ({{ total }} transacciones encontradas)
     </p>
     <div class="flex items-center gap-3">
       {% if pagina > 1 %}
       <button
         type="button"
-        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina - 1 }}&anio={{ anio or '' }}&tipo={{ tipo }}&moneda={{ moneda }}&origen={{ origen }}&q={{ q }}"
+        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina - 1 }}&tamano={{ tamano }}&anio={{ anio or '' }}&tipo={{ tipo }}&moneda={{ moneda }}&origen={{ origen }}&q={{ q }}"
         hx-target="#contenedor-tabla-tx"
-        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-base text-[#F0F2F5] cursor-pointer"
+        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
       >
         Anterior
       </button>
@@ -17,9 +17,9 @@
       {% if pagina < total_paginas %}
       <button
         type="button"
-        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina + 1 }}&anio={{ anio or '' }}&tipo={{ tipo }}&moneda={{ moneda }}&origen={{ origen }}&q={{ q }}"
+        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina + 1 }}&tamano={{ tamano }}&anio={{ anio or '' }}&tipo={{ tipo }}&moneda={{ moneda }}&origen={{ origen }}&q={{ q }}"
         hx-target="#contenedor-tabla-tx"
-        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-base text-[#F0F2F5] cursor-pointer"
+        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
       >
         Siguiente
       </button>
@@ -32,13 +32,13 @@
     <table class="w-full text-left border-collapse">
       <thead>
         <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-          <th class="py-3.5 px-4 font-semibold">Fecha Madrid</th>
-          <th class="py-3.5 px-4 font-semibold">Tipo / Categoría</th>
-          <th class="py-3.5 px-4 font-semibold">Entrada</th>
-          <th class="py-3.5 px-4 font-semibold">Salida</th>
-          <th class="py-3.5 px-4 font-semibold">Fee</th>
-          <th class="py-3.5 px-4 font-semibold text-right">Valor EUR</th>
-          <th class="py-3.5 px-4 font-semibold">Origen / Clasificación</th>
+          <th class="py-3 px-4 font-semibold">Fecha Madrid</th>
+          <th class="py-3 px-4 font-semibold">Tipo / Categoría</th>
+          <th class="py-3 px-4 font-semibold">Entrada</th>
+          <th class="py-3 px-4 font-semibold">Salida</th>
+          <th class="py-3 px-4 font-semibold">Fee</th>
+          <th class="py-3 px-4 font-semibold text-right">Valor EUR</th>
+          <th class="py-3 px-4 font-semibold">Origen / Clasificación</th>
         </tr>
       </thead>
       <tbody>

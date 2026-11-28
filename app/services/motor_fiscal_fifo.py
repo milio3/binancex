@@ -1,10 +1,12 @@
 """Motor fiscal AEAT con método FIFO estricto por activo homogéneo y cálculo en EUR."""
 
 from collections import defaultdict, deque
+from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.fiscal import LoteFifo, TransmisionFifo
@@ -134,8 +136,13 @@ def _consumir_fifo(
     return transmisiones
 
 
-def recalcular_fiscal_fifo(db: Session) -> dict[str, object]:
+def recalcular_fiscal_fifo(
+    db: Session,
+    progreso_callback: Callable[[int, int, str], None] | None = None,
+) -> dict[str, object]:
     """Recalcula íntegramente las colas FIFO AEAT sobre todo el Libro Maestro."""
+    if progreso_callback is not None:
+        progreso_callback(0, 100, "Reiniciando colas y lotes FIFO...")
     db.execute(delete(TransmisionFifo))
     db.execute(delete(LoteFifo))
     db.flush()
@@ -147,8 +154,11 @@ def recalcular_fiscal_fifo(db: Session) -> dict[str, object]:
     colas: dict[str, deque[LoteFifo]] = defaultdict(deque)
     total_transmisiones = 0
     huecos = 0
+    total_tx = max(len(transacciones), 1)
 
-    for tx in transacciones:
+    for idx_tx, tx in enumerate(transacciones, start=1):
+        if progreso_callback is not None and (idx_tx == 1 or idx_tx % 500 == 0 or idx_tx == len(transacciones)):
+            progreso_callback(idx_tx, total_tx, f"Procesando FIFO {idx_tx}/{len(transacciones)}...")
         valor_op = tx.valor_eur_operacion or Decimal("0")
         valor_fee = tx.valor_eur_comision or Decimal("0")
         m_in = tx.moneda_entrada
@@ -348,4 +358,215 @@ def obtener_resumen_fiscal_anual(db: Session, anio: int | None = None) -> dict[s
         "reembolsos_fee_eur": _q2(reembolsos),
         "comisiones_totales_eur": _q2(comisiones),
         "huecos_fifo_detectados": huecos,
+    }
+
+
+MESES_CORTOS = ("Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
+PALETA_GRAFICAS = ("#8AB4F8", "#7DD9A5", "#F2CC7D", "#FF9292", "#B5A8F8", "#ADB6C2")
+ETIQUETAS_TIPO = {
+    "COMPRA": "Compras",
+    "VENTA": "Ventas",
+    "PERMUTA": "Permutas",
+    "INGRESO_EARN": "Simple Earn",
+    "INGRESO_AIRDROP": "Airdrops / Launchpool",
+    "REEMBOLSO_FEE": "Rebates",
+    "CONVERSION_POLVO": "Polvo a BNB",
+    "DEPOSITO_FIAT": "Depósitos Fiat",
+    "RETIRO_FIAT": "Retiros Fiat",
+    "DEPOSITO_CRIPTO": "Depósitos Cripto",
+    "RETIRO_CRIPTO": "Retiros Cripto",
+    "MOVIMIENTO_INTERNO": "Internos",
+}
+
+
+def obtener_datos_analiticos(
+    db: Session,
+    anio: int | None = None,
+    moneda: str | None = None,
+) -> dict[str, Any]:
+    """Genera series agregadas y KPIs para el informe visual con gráficas SVG."""
+    mon_filtro = moneda.strip().upper() if moneda and moneda.strip() else None
+
+    q_tx = select(TransaccionUnificada)
+    q_tr = select(TransmisionFifo)
+    if anio is not None:
+        q_tx = q_tx.where(TransaccionUnificada.anio_fiscal == anio)
+        q_tr = q_tr.where(TransmisionFifo.anio_fiscal == anio)
+    if mon_filtro:
+        q_tx = q_tx.where(
+            or_(
+                TransaccionUnificada.moneda_entrada == mon_filtro,
+                TransaccionUnificada.moneda_salida == mon_filtro,
+                TransaccionUnificada.moneda_comision == mon_filtro,
+            )
+        )
+        q_tr = q_tr.where(TransmisionFifo.moneda == mon_filtro)
+
+    txs = list(db.scalars(q_tx).all())
+    trs = list(db.scalars(q_tr).all())
+
+    ganancias_brutas = sum((t.ganancia_perdida_eur for t in trs if t.ganancia_perdida_eur > 0), Decimal("0"))
+    perdidas_brutas = sum((t.ganancia_perdida_eur for t in trs if t.ganancia_perdida_eur < 0), Decimal("0"))
+    resultado_neto = ganancias_brutas + perdidas_brutas
+    volumen_operado = sum(
+        ((tx.valor_eur_operacion or Decimal("0")) for tx in txs if tx.tipo_evento in {"COMPRA", "VENTA", "PERMUTA"}),
+        Decimal("0"),
+    )
+    rendimientos_pasivos = sum(
+        (
+            (tx.valor_eur_operacion or Decimal("0"))
+            for tx in txs
+            if tx.tipo_evento in {"INGRESO_EARN", "INGRESO_AIRDROP"}
+        ),
+        Decimal("0"),
+    )
+    comisiones_eur = sum(((tx.valor_eur_comision or Decimal("0")) for tx in txs), Decimal("0"))
+    reembolsos_eur = sum(
+        ((tx.valor_eur_operacion or Decimal("0")) for tx in txs if tx.tipo_evento == "REEMBOLSO_FEE"),
+        Decimal("0"),
+    )
+
+    # Serie temporal (mensual si hay año, anual si es histórico)
+    cubos: dict[str, dict[str, Decimal]] = defaultdict(
+        lambda: {"ganancias": Decimal("0"), "perdidas": Decimal("0"), "pasivos": Decimal("0")}
+    )
+    if anio is not None:
+        claves_orden = list(MESES_CORTOS)
+        for m in claves_orden:
+            _ = cubos[m]
+        for tr in trs:
+            et = MESES_CORTOS[tr.fecha_transmision_utc.month - 1]
+            if tr.ganancia_perdida_eur >= 0:
+                cubos[et]["ganancias"] += tr.ganancia_perdida_eur
+            else:
+                cubos[et]["perdidas"] += abs(tr.ganancia_perdida_eur)
+        for tx in txs:
+            if tx.tipo_evento in {"INGRESO_EARN", "INGRESO_AIRDROP"}:
+                et = MESES_CORTOS[tx.fecha_utc.month - 1]
+                cubos[et]["pasivos"] += tx.valor_eur_operacion or Decimal("0")
+    else:
+        anios_set = {tx.anio_fiscal for tx in txs} | {tr.anio_fiscal for tr in trs}
+        claves_orden = [str(a) for a in sorted(anios_set)]
+        for c in claves_orden:
+            _ = cubos[c]
+        for tr in trs:
+            et = str(tr.anio_fiscal)
+            if tr.ganancia_perdida_eur >= 0:
+                cubos[et]["ganancias"] += tr.ganancia_perdida_eur
+            else:
+                cubos[et]["perdidas"] += abs(tr.ganancia_perdida_eur)
+        for tx in txs:
+            if tx.tipo_evento in {"INGRESO_EARN", "INGRESO_AIRDROP"}:
+                et = str(tx.anio_fiscal)
+                cubos[et]["pasivos"] += tx.valor_eur_operacion or Decimal("0")
+
+    max_serie = max(
+        [
+            max(cubos[c]["ganancias"], cubos[c]["perdidas"], cubos[c]["pasivos"])
+            for c in claves_orden
+        ]
+        or [Decimal("1")],
+    )
+    if max_serie <= 0:
+        max_serie = Decimal("1")
+
+    serie_temporal = []
+    for c in claves_orden:
+        g = _q2(cubos[c]["ganancias"])
+        p = _q2(cubos[c]["perdidas"])
+        pas = _q2(cubos[c]["pasivos"])
+        serie_temporal.append(
+            {
+                "etiqueta": c,
+                "ganancias": g,
+                "perdidas": p,
+                "pasivos": pas,
+                "neto": _q2(g - p),
+                "alt_ganancias_pct": round(float(g / max_serie * Decimal("100")), 1),
+                "alt_perdidas_pct": round(float(p / max_serie * Decimal("100")), 1),
+                "alt_pasivos_pct": round(float(pas / max_serie * Decimal("100")), 1),
+            }
+        )
+
+    # Distribución de operaciones por tipo para gráfico donut SVG (radio=54, circunferencia=339.292)
+    conteo_tipos: dict[str, int] = defaultdict(int)
+    for tx in txs:
+        conteo_tipos[tx.tipo_evento] += 1
+    ordenados_tipos = sorted(conteo_tipos.items(), key=lambda kv: (-kv[1], kv[0]))
+    top_tipos = ordenados_tipos[:5]
+    resto_tipos = sum(c for _, c in ordenados_tipos[5:])
+    if resto_tipos > 0:
+        top_tipos.append(("OTROS", resto_tipos))
+
+    total_op_donut = sum(c for _, c in top_tipos) or 1
+    circunferencia = 339.292
+    acumulado_offset = 0.0
+    distribucion_tipos = []
+    for idx_t, (tipo_clave, cant) in enumerate(top_tipos):
+        frac = cant / total_op_donut
+        longitud = round(frac * circunferencia, 2)
+        color = PALETA_GRAFICAS[idx_t % len(PALETA_GRAFICAS)]
+        distribucion_tipos.append(
+            {
+                "tipo": tipo_clave,
+                "etiqueta": ETIQUETAS_TIPO.get(tipo_clave, "Otros tipos" if tipo_clave == "OTROS" else tipo_clave),
+                "cantidad": cant,
+                "porcentaje": round(frac * 100.0, 1),
+                "color": color,
+                "dasharray": f"{longitud} {circunferencia}",
+                "dashoffset": round(-acumulado_offset, 2),
+            }
+        )
+        acumulado_offset += longitud
+
+    # Top activos por volumen valorado en EUR
+    volumen_moneda: dict[str, Decimal] = defaultdict(Decimal)
+    ops_moneda: dict[str, int] = defaultdict(int)
+    for tx in txs:
+        val = tx.valor_eur_operacion or Decimal("0")
+        mon = tx.moneda_entrada if tx.moneda_entrada and tx.moneda_entrada != "EUR" else tx.moneda_salida
+        if mon and mon != "EUR":
+            volumen_moneda[mon] += val
+            ops_moneda[mon] += 1
+
+    top_monedas_ord = sorted(volumen_moneda.items(), key=lambda kv: (-kv[1], kv[0]))[:7]
+    max_vol_mon = max((v for _, v in top_monedas_ord), default=Decimal("1"))
+    if max_vol_mon <= 0:
+        max_vol_mon = Decimal("1")
+
+    top_activos = [
+        {
+            "moneda": m,
+            "volumen_eur": _q2(v),
+            "operaciones": ops_moneda[m],
+            "ancho_pct": round(float(v / max_vol_mon * Decimal("100")), 1),
+        }
+        for m, v in top_monedas_ord
+    ]
+
+    monedas_disp = sorted(
+        {
+            m
+            for tx in db.scalars(select(TransaccionUnificada)).all()
+            for m in (tx.moneda_entrada, tx.moneda_salida)
+            if m and m != "EUR"
+        }
+    )
+
+    return {
+        "kpis": {
+            "resultado_neto_eur": _q2(resultado_neto),
+            "ganancias_brutas_eur": _q2(ganancias_brutas),
+            "perdidas_brutas_eur": _q2(perdidas_brutas),
+            "volumen_operado_eur": _q2(volumen_operado),
+            "rendimientos_pasivos_eur": _q2(rendimientos_pasivos),
+            "comisiones_eur": _q2(comisiones_eur),
+            "reembolsos_eur": _q2(reembolsos_eur),
+            "total_operaciones": len(txs),
+            "total_transmisiones": len(trs),
+        },
+        "serie_temporal": serie_temporal,
+        "distribucion_tipos": distribucion_tipos,
+        "top_activos": top_activos,
+        "monedas_disponibles": monedas_disp,
     }
