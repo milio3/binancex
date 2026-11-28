@@ -105,3 +105,256 @@ def test_cotizador_triangulado_eur_con_mock(db_session, entorno_aislado: dict[st
     # 2 SOL * 150 USDT / 1.10 EURUSDT = 272.72727273 EUR
     assert tx.valor_eur_operacion == Decimal("272.72727273")
     assert "TRIANGULADO_SOLUSDT" in (tx.fuente_cotizacion_eur or "")
+
+
+def test_cotizador_precarga_1h_en_bloque_y_1m_en_compras(
+    db_session,
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Ingresos pasivos usan precarga 1h en bloque, trades usan 1m y no se consultan pares inexistentes."""
+    from datetime import UTC
+
+    fechas_earn = [
+        datetime(2024, 6, 1, 0, 15, 0),
+        datetime(2024, 6, 2, 1, 20, 0),
+        datetime(2024, 6, 3, 2, 30, 0),
+    ]
+    txs: list[TransaccionUnificada] = []
+    for idx, f in enumerate(fechas_earn):
+        txs.append(
+            TransaccionUnificada(
+                clave_idempotencia=f"TEST:EARN:ADA:{idx}",
+                fecha_utc=f,
+                fecha_madrid=f.isoformat(),
+                anio_fiscal=2024,
+                tipo_evento="INGRESO_EARN",
+                categoria_origen="Simple Earn",
+                moneda_entrada="ADA",
+                cantidad_entrada=Decimal("10"),
+                origen_dato="SOLO_API",
+                es_traspaso_propio=False,
+            )
+        )
+        txs.append(
+            TransaccionUnificada(
+                clave_idempotencia=f"TEST:EARN:ROSE:{idx}",
+                fecha_utc=f,
+                fecha_madrid=f.isoformat(),
+                anio_fiscal=2024,
+                tipo_evento="INGRESO_EARN",
+                categoria_origen="Simple Earn",
+                moneda_entrada="ROSE",
+                cantidad_entrada=Decimal("100"),
+                origen_dato="SOLO_API",
+                es_traspaso_propio=False,
+            )
+        )
+    for idx, f in enumerate(fechas_earn[:2]):
+        txs.append(
+            TransaccionUnificada(
+                clave_idempotencia=f"TEST:REBATE:USDT:{idx}",
+                fecha_utc=f.replace(minute=45),
+                fecha_madrid=f.isoformat(),
+                anio_fiscal=2024,
+                tipo_evento="REEMBOLSO_FEE",
+                categoria_origen="Rebate",
+                moneda_entrada="USDT",
+                cantidad_entrada=Decimal("1.1"),
+                origen_dato="SOLO_API",
+                es_traspaso_propio=False,
+            )
+        )
+
+    tx_permuta = TransaccionUnificada(
+        clave_idempotencia="TEST:PERMUTA:BTC:1",
+        fecha_utc=datetime(2024, 6, 5, 15, 23, 10),
+        fecha_madrid="2024-06-05T17:23:10+02:00",
+        anio_fiscal=2024,
+        tipo_evento="PERMUTA",
+        categoria_origen="Spot BTCUSDT",
+        moneda_entrada="BTC",
+        cantidad_entrada=Decimal("0.01"),
+        moneda_salida="USDT",
+        cantidad_salida=Decimal("660"),
+        origen_dato="SOLO_API",
+        es_traspaso_propio=False,
+    )
+    txs.append(tx_permuta)
+    db_session.add_all(txs)
+    db_session.commit()
+
+    horas_velas_ms = [int(f.replace(minute=0, second=0, tzinfo=UTC).timestamp() * 1000) for f in fechas_earn]
+    peticiones_klines: list[tuple[str, str, str | None]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v3/exchangeInfo":
+            return httpx.Response(
+                200,
+                json={
+                    "symbols": [
+                        {"symbol": "ADAEUR"},
+                        {"symbol": "ROSEUSDT"},
+                        {"symbol": "EURUSDT"},
+                        {"symbol": "BTCEUR"},
+                    ]
+                },
+            )
+        if request.url.path == "/api/v3/klines":
+            simbolo = request.url.params.get("symbol", "")
+            intervalo = request.url.params.get("interval", "")
+            limit = request.url.params.get("limit")
+            peticiones_klines.append((simbolo, intervalo, limit))
+
+            if intervalo == "1h" and simbolo == "ADAEUR":
+                return httpx.Response(200, json=[[h, "0.50", "0.51", "0.49", "0.50"] for h in horas_velas_ms])
+            if intervalo == "1h" and simbolo == "ROSEUSDT":
+                return httpx.Response(200, json=[[h, "0.11", "0.12", "0.10", "0.11"] for h in horas_velas_ms])
+            if intervalo == "1h" and simbolo == "EURUSDT":
+                return httpx.Response(200, json=[[h, "1.10", "1.10", "1.10", "1.10"] for h in horas_velas_ms])
+            if intervalo == "1m" and simbolo == "BTCEUR":
+                return httpx.Response(200, json=[[0, "60000.0", "60000.0", "60000.0", "60000.0"]])
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={})
+
+    progreso: list[tuple[int, int, str]] = []
+    with ClienteBinance(transport=httpx.MockTransport(handler)) as cli:
+        res1 = valorar_transacciones_eur(
+            db_session,
+            cliente_binance=cli,
+            permitir_red=True,
+            progreso_callback=lambda a, t, d: progreso.append((a, t, d)),
+        )
+
+    assert res1["valoradas_eur"] == 9
+    assert res1["sin_cotizacion"] == 0
+
+    simbolos_pedidos = {s for s, _i, _l in peticiones_klines}
+    assert "USDTEUR" not in simbolos_pedidos
+    assert "ROSEEUR" not in simbolos_pedidos
+    assert peticiones_klines.count(("ADAEUR", "1h", "1000")) == 1
+    assert peticiones_klines.count(("ROSEUSDT", "1h", "1000")) == 1
+    assert peticiones_klines.count(("EURUSDT", "1h", "1000")) == 1
+    assert ("BTCEUR", "1m", "3") in peticiones_klines
+    assert len(progreso) > 0
+
+    db_session.refresh(txs[0])  # ADA Earn
+    db_session.refresh(txs[1])  # ROSE Earn: 100 * 0.11 / 1.10 = 10 EUR
+    db_session.refresh(txs[6])  # USDT Rebate: 1.1 / 1.10 = 1 EUR
+    db_session.refresh(tx_permuta)
+    assert txs[0].valor_eur_operacion == Decimal("5.00000000")
+    assert txs[0].fuente_cotizacion_eur == "BINANCE_ADAEUR_1H"
+    assert txs[1].valor_eur_operacion == Decimal("10.00000000")
+    assert txs[1].fuente_cotizacion_eur == "TRIANGULADO_ROSEUSDT_BINANCE_EURUSDT_INV_1H"
+    assert txs[6].valor_eur_operacion == Decimal("1.00000000")
+    assert txs[6].fuente_cotizacion_eur == "BINANCE_EURUSDT_INV_1H"
+    assert tx_permuta.valor_eur_operacion == Decimal("600.00000000")
+    assert tx_permuta.fuente_cotizacion_eur == "BINANCE_BTCEUR"
+
+    # Segunda ejecución debe resolverse íntegramente desde la caché SQLite sin peticiones klines
+    peticiones_klines.clear()
+    with ClienteBinance(transport=httpx.MockTransport(handler)) as cli2:
+        res2 = valorar_transacciones_eur(db_session, cliente_binance=cli2, permitir_red=True)
+    assert res2["valoradas_eur"] == 9
+    assert peticiones_klines == []
+
+
+def test_cotizador_cachea_simbolo_invalido_1121_y_bce_diario(
+    db_session,
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Tras recibir -1121 no reintenta intervalos ni repite el par; BCE se consulta una vez por día."""
+    txs = [
+        TransaccionUnificada(
+            clave_idempotencia="TEST:BCE:1",
+            fecha_utc=datetime(2019, 5, 10, 10, 0, 0),
+            fecha_madrid="2019-05-10T12:00:00+02:00",
+            anio_fiscal=2019,
+            tipo_evento="INGRESO_AIRDROP",
+            categoria_origen="Airdrop",
+            moneda_entrada="USDT",
+            cantidad_entrada=Decimal("10"),
+            origen_dato="SOLO_CSV",
+            es_traspaso_propio=False,
+        ),
+        TransaccionUnificada(
+            clave_idempotencia="TEST:BCE:2",
+            fecha_utc=datetime(2019, 5, 10, 14, 0, 0),
+            fecha_madrid="2019-05-10T16:00:00+02:00",
+            anio_fiscal=2019,
+            tipo_evento="INGRESO_AIRDROP",
+            categoria_origen="Airdrop",
+            moneda_entrada="USDT",
+            cantidad_entrada=Decimal("20"),
+            origen_dato="SOLO_CSV",
+            es_traspaso_propio=False,
+        ),
+        TransaccionUnificada(
+            clave_idempotencia="TEST:INV:1",
+            fecha_utc=datetime(2024, 1, 10, 10, 0, 0),
+            fecha_madrid="2024-01-10T11:00:00+01:00",
+            anio_fiscal=2024,
+            tipo_evento="COMPRA",
+            categoria_origen="Compra",
+            moneda_entrada="NOCOIN",
+            cantidad_entrada=Decimal("5"),
+            origen_dato="SOLO_CSV",
+            es_traspaso_propio=False,
+        ),
+        TransaccionUnificada(
+            clave_idempotencia="TEST:INV:2",
+            fecha_utc=datetime(2024, 1, 11, 10, 0, 0),
+            fecha_madrid="2024-01-11T11:00:00+01:00",
+            anio_fiscal=2024,
+            tipo_evento="COMPRA",
+            categoria_origen="Compra",
+            moneda_entrada="NOCOIN",
+            cantidad_entrada=Decimal("5"),
+            origen_dato="SOLO_CSV",
+            es_traspaso_propio=False,
+        ),
+    ]
+    db_session.add_all(txs)
+    db_session.commit()
+
+    llamadas_binance: list[tuple[str, str]] = []
+    llamadas_bce: list[str] = []
+
+    def handler_binance(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v3/exchangeInfo":
+            return httpx.Response(404, json={})
+        if request.url.path == "/api/v3/klines":
+            sim = request.url.params.get("symbol", "")
+            interv = request.url.params.get("interval", "")
+            llamadas_binance.append((sim, interv))
+            if sim.startswith("NOCOIN"):
+                return httpx.Response(400, json={"code": -1121, "msg": "Invalid symbol."})
+            return httpx.Response(200, json=[])
+        return httpx.Response(404, json={})
+
+    def handler_bce(request: httpx.Request) -> httpx.Response:
+        llamadas_bce.append(request.url.path)
+        return httpx.Response(200, json={"rates": {"EUR": 0.89}})
+
+    with ClienteBinance(transport=httpx.MockTransport(handler_binance)) as cli:
+        res = valorar_transacciones_eur(
+            db_session,
+            cliente_binance=cli,
+            permitir_red=True,
+            bce_transport=httpx.MockTransport(handler_bce),
+        )
+
+    assert res["valoradas_eur"] == 2
+    assert res["sin_cotizacion"] == 2
+    assert len(llamadas_bce) == 1
+    assert all(sim != "USDTEUR" for sim, _ in llamadas_binance)
+    # Cada par inválido NOCOIN{EUR,USDT,BTC} solo se intenta 1 vez (sin reintentar 1h/1d ni repetir en 2a tx)
+    assert llamadas_binance.count(("NOCOINEUR", "1m")) == 1
+    assert sum(1 for sim, _ in llamadas_binance if sim == "NOCOINEUR") == 1
+    assert sum(1 for sim, _ in llamadas_binance if sim == "NOCOINUSDT") == 1
+    assert sum(1 for sim, _ in llamadas_binance if sim == "NOCOINBTC") == 1
+
+    db_session.refresh(txs[0])
+    db_session.refresh(txs[1])
+    assert txs[0].valor_eur_operacion == Decimal("8.90000000")
+    assert txs[1].valor_eur_operacion == Decimal("17.80000000")
+    assert txs[0].fuente_cotizacion_eur == "BCE_USD_EUR"
