@@ -15,6 +15,7 @@ import webbrowser
 import uvicorn
 
 from app.core.config import obtener_configuracion
+from app.core.logging_config import construir_log_config_uvicorn
 
 
 def asegurar_archivo_env(raiz: Path | None = None) -> bool:
@@ -107,6 +108,7 @@ def lanzar_aplicacion(
         host=host,
         port=puerto_efectivo,
         reload=recargar,
+        log_config=construir_log_config_uvicorn(),
     )
     return 0
 

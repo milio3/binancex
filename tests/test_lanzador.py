@@ -63,8 +63,8 @@ def test_lanzar_aplicacion_arranca_uvicorn_y_hilo_navegador(
     monkeypatch.setattr(
         lanzador.uvicorn,
         "run",
-        lambda app_path, host, port, reload: llamadas_uvicorn.append(
-            {"app": app_path, "host": host, "port": port, "reload": reload}
+        lambda app_path, host, port, reload, log_config=None: llamadas_uvicorn.append(
+            {"app": app_path, "host": host, "port": port, "reload": reload, "log_config": log_config}
         ),
     )
 
@@ -77,9 +77,15 @@ def test_lanzar_aplicacion_arranca_uvicorn_y_hilo_navegador(
     )
 
     assert codigo == 0
-    assert llamadas_uvicorn == [
-        {"app": "app.main:app", "host": "127.0.0.1", "port": 8050, "reload": True}
-    ]
+    assert len(llamadas_uvicorn) == 1
+    assert llamadas_uvicorn[0]["app"] == "app.main:app"
+    assert llamadas_uvicorn[0]["host"] == "127.0.0.1"
+    assert llamadas_uvicorn[0]["port"] == 8050
+    assert llamadas_uvicorn[0]["reload"] is True
+    log_cfg = llamadas_uvicorn[0]["log_config"]
+    assert isinstance(log_cfg, dict)
+    assert "filtro_acceso_relevante" in log_cfg["filters"]
+    assert "binancex" in log_cfg["loggers"]
     assert len(hilos_iniciados) == 1
     assert hilos_iniciados[0][1] == ("http://127.0.0.1:8050",)
 
@@ -119,3 +125,42 @@ def test_lanzar_aplicacion_falla_si_puerto_ocupado_por_otro_proceso(
     codigo = lanzador.lanzar_aplicacion(puerto=8050, abrir_navegador=False, raiz=tmp_path)
 
     assert codigo == 1
+
+
+def test_filtro_acceso_relevante_filtra_polling_y_conserva_acciones() -> None:
+    import logging
+    from app.core.logging_config import FiltroAccesoRelevante
+
+    filtro = FiltroAccesoRelevante()
+
+    def _rec(metodo: str, ruta: str, codigo: int) -> logging.LogRecord:
+        return logging.LogRecord(
+            name="uvicorn.access",
+            level=logging.INFO,
+            pathname=__file__,
+            lineno=1,
+            msg='%s - "%s %s HTTP/%s" %d',
+            args=("127.0.0.1:1234", metodo, ruta, "1.1", codigo),
+            exc_info=None,
+        )
+
+    assert filtro.filter(_rec("GET", "/health", 200)) is True
+    assert filtro.filter(_rec("GET", "/health", 200)) is False
+    assert filtro.filter(_rec("GET", "/api/v1/proceso/estado", 200)) is False
+    assert filtro.filter(_rec("GET", "/api/v1/ingesta/estado?foo=1", 200)) is False
+    assert filtro.filter(_rec("GET", "/static/css/binancex.css", 200)) is False
+    assert filtro.filter(_rec("GET", "/api/v1/proceso/estado", 500)) is True
+    assert filtro.filter(_rec("POST", "/api/v1/proceso/recalcular", 200)) is True
+    assert filtro.filter(_rec("GET", "/", 200)) is True
+
+
+def test_construir_log_config_uvicorn_incluye_filtro_y_logger_binancex() -> None:
+    import logging.config
+    from app.core.logging_config import construir_log_config_uvicorn
+
+    cfg = construir_log_config_uvicorn()
+    assert "filtro_acceso_relevante" in cfg["filters"]
+    assert "filtro_acceso_relevante" in cfg["handlers"]["access"]["filters"]
+    assert "binancex" in cfg["loggers"]
+    # Validar que dictConfig acepta la configuración sin errores
+    logging.config.dictConfig(cfg)

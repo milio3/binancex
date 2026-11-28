@@ -10,12 +10,14 @@ from sqlalchemy.orm import Session
 
 from app.core.config import parsear_anio_opcional
 from app.core.database import get_db
+from app.core.logging_config import obtener_logger
 from app.models.transacciones import TransaccionUnificada
 from app.schemas.transacciones import PaginaTransacciones, TransaccionOut
 from app.services.motor_fiscal_fifo import recalcular_fiscal_fifo
 
 router = APIRouter(prefix="/api/v1/transacciones", tags=["Transacciones"])
 templates = Jinja2Templates(directory="app/web/templates")
+logger = obtener_logger("binancex")
 
 
 def _consultar_transacciones_filtradas(
@@ -142,6 +144,11 @@ def alternar_traspaso_propio(
         raise HTTPException(status_code=404, detail="Transacción no encontrada")
 
     tx.es_traspaso_propio = not tx.es_traspaso_propio
+    logger.info(
+        "[FIFO] Transacción #%d marcada como %s; recalculando colas FIFO...",
+        tx.id,
+        "traspaso a cartera propia" if tx.es_traspaso_propio else "disposición gravable",
+    )
     db.commit()
     recalcular_fiscal_fifo(db)
 

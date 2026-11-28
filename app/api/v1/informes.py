@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import parsear_anio_opcional
 from app.core.database import get_db
+from app.core.logging_config import obtener_logger
 from app.schemas.fiscal import ResumenFiscalAnual
 from app.services.exportador_informes import (
     generar_csv_zip_bytes,
@@ -17,6 +18,7 @@ from app.services.motor_fiscal_fifo import obtener_datos_analiticos, obtener_res
 
 router = APIRouter(prefix="/api/v1/informes", tags=["Informes"])
 templates = Jinja2Templates(directory="app/web/templates")
+logger = obtener_logger("binancex")
 
 
 @router.get("/resumen", response_model=ResumenFiscalAnual)
@@ -61,6 +63,8 @@ def descargar_informes(
     anio_int = parsear_anio_opcional(anio)
     sufijo = str(anio_int) if anio_int else "completo"
     fmt = formato.lower().strip()
+    if fmt in {"xlsx", "csv-zip", "html"}:
+        logger.info("[INFORMES] Generando informe %s (ejercicio: %s)...", fmt.upper(), sufijo)
 
     if fmt == "xlsx":
         contenido = generar_excel_bytes(db, anio=anio_int)

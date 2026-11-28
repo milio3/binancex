@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import ahora_madrid, obtener_configuracion
 from app.core.database import SessionLocal, get_db
+from app.core.logging_config import obtener_logger
 from app.models.boveda import ArchivoBoveda, EstadoSincronizacion
 from app.models.fiscal import InstantaneaSaldo
 from app.models.transacciones import EventoApiCrudo
@@ -27,8 +28,11 @@ from app.services.sincronizador_api import CATALOGO_FASES_SYNC, ejecutar_sincron
 
 router = APIRouter(prefix="/api/v1", tags=["Ingesta y Proceso"])
 templates = Jinja2Templates(directory="app/web/templates")
+logger = obtener_logger("binancex")
 
 _lock_sync = Lock()
+_ultimo_log_sync_clave: tuple[int, str] | None = None
+_ultimo_log_sync_mono: float = 0.0
 _estado_sync: dict[str, Any] = {
     "en_curso": False,
     "ultimo_mensaje": "En espera de sincronización.",
@@ -165,6 +169,10 @@ def construir_contexto_estado_sync(db: Session) -> dict[str, Any]:
 
 
 def _actualizar_progreso_sync(progreso: dict[str, Any]) -> None:
+    global _ultimo_log_sync_clave, _ultimo_log_sync_mono
+    debe_loguear = False
+    ahora_mono = time.monotonic()
+    clave = (int(progreso["fase_actual_indice"]), str(progreso["fase_actual_nombre"]))
     with _lock_sync:
         _estado_sync["progreso"] = progreso
         _estado_sync["ultimo_mensaje"] = (
@@ -172,6 +180,20 @@ def _actualizar_progreso_sync(progreso: dict[str, Any]) -> None:
             f"{progreso['fase_actual_nombre']}"
         )
         _estado_sync["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        if clave != _ultimo_log_sync_clave or (ahora_mono - _ultimo_log_sync_mono) >= 15.0:
+            _ultimo_log_sync_clave = clave
+            _ultimo_log_sync_mono = ahora_mono
+            debe_loguear = True
+
+    if debe_loguear:
+        logger.info(
+            "[SYNC API] Fase %d/%d · %s (%.1f%%) — %s",
+            progreso["fase_actual_indice"],
+            progreso["total_fases"],
+            progreso["fase_actual_nombre"],
+            float(progreso.get("porcentaje") or 0.0),
+            progreso.get("detalle_actual") or "",
+        )
 
 
 def _tarea_sincronizar_en_segundo_plano(
@@ -180,12 +202,22 @@ def _tarea_sincronizar_en_segundo_plano(
     incluir_earn: bool,
     incluir_fiat: bool,
 ) -> None:
+    global _ultimo_log_sync_clave, _ultimo_log_sync_mono
     with _lock_sync:
         _estado_sync["en_curso"] = True
         _estado_sync["error"] = None
         _estado_sync["ultimo_mensaje"] = "Extrayendo historial desde la API de Binance..."
         _estado_sync["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        _ultimo_log_sync_clave = None
+        _ultimo_log_sync_mono = 0.0
 
+    logger.info(
+        "[SYNC API] Iniciando extracción desde %s (Spot=%s, Earn=%s, Fiat=%s).",
+        fecha_inicio or "inicio",
+        incluir_spot,
+        incluir_earn,
+        incluir_fiat,
+    )
     try:
         with SessionLocal() as db, ClienteBinance() as cliente:
             resultado = ejecutar_sincronizacion_completa(
@@ -204,12 +236,14 @@ def _tarea_sincronizar_en_segundo_plano(
                 f"Sincronización completada: {resultado['total_nuevos']} eventos nuevos archivados."
             )
             _estado_sync["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        logger.info("[SYNC API] Completada: +%d eventos nuevos archivados en bóveda.", resultado["total_nuevos"])
     except (ErrorApiBinance, Exception) as exc:
         with _lock_sync:
             _estado_sync["en_curso"] = False
             _estado_sync["error"] = str(exc)
             _estado_sync["ultimo_mensaje"] = f"Error durante la sincronización: {exc}"
             _estado_sync["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        logger.error("[SYNC API] Error durante la sincronización: %s", exc)
 
 
 def _render_banner_html(titulo: str, detalle: str, tipo: str = "success") -> str:
@@ -250,6 +284,21 @@ def subir_extractos_csv(
                 acumulado[k] += res[k]
         except Exception as exc:
             errores.append(f"{nombre}: {exc}")
+
+    if errores:
+        logger.warning(
+            "[CSV] Importación con avisos (%d filas nuevas, %d errores): %s",
+            acumulado["filas_nuevas"],
+            len(errores),
+            "; ".join(errores),
+        )
+    else:
+        logger.info(
+            "[CSV] Importados %d archivo(s): +%d filas nuevas (%d duplicadas omitidas).",
+            acumulado["archivos_procesados"],
+            acumulado["filas_nuevas"],
+            acumulado["filas_duplicadas_omitidas"],
+        )
 
     if "HX-Request" in request.headers:
         if errores:
@@ -428,6 +477,40 @@ def _actualizar_progreso_recalculo(
 
 def _ejecutar_pipeline_con_progreso(db: Session, sin_red: bool) -> dict[str, Any]:
     inicio_mono = time.monotonic()
+    ultimo_log_fase = 0
+    ultimo_log_mono = 0.0
+
+    def _reportar_progreso(
+        fase_idx: int,
+        fase_nombre: str,
+        base_pct: float,
+        peso_pct: float,
+        actual: int,
+        total: int,
+        detalle: str,
+    ) -> None:
+        nonlocal ultimo_log_fase, ultimo_log_mono
+        _actualizar_progreso_recalculo(
+            inicio_mono, fase_idx, fase_nombre, base_pct, peso_pct, actual, total, detalle
+        )
+        ahora_mono = time.monotonic()
+        if fase_idx != ultimo_log_fase or (ahora_mono - ultimo_log_mono) >= 10.0:
+            ultimo_log_fase = fase_idx
+            ultimo_log_mono = ahora_mono
+            with _lock_recalculo:
+                pct = float(_estado_recalculo["porcentaje"])
+                trans_txt = _formatear_duracion(_estado_recalculo.get("transcurrido_seg"))
+                rest_txt = _formatear_duracion(_estado_recalculo.get("restante_estimado_seg"))
+            logger.info(
+                "[CONSOLIDACIÓN] Fase %d/3 · %s (%.1f%%) — %s | Transcurrido: %s · Restante est.: %s",
+                fase_idx,
+                fase_nombre,
+                pct,
+                detalle,
+                trans_txt,
+                rest_txt,
+            )
+
     with _lock_recalculo:
         _estado_recalculo["en_curso"] = True
         _estado_recalculo["porcentaje"] = 1.0
@@ -440,11 +523,15 @@ def _ejecutar_pipeline_con_progreso(db: Session, sin_red: bool) -> dict[str, Any
         _estado_recalculo["error"] = None
         _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
 
+    logger.info(
+        "[CONSOLIDACIÓN] Iniciando pipeline (%s)...",
+        "Modo Offline (solo caché local EUR)" if sin_red else "con red Binance/BCE",
+    )
     try:
         rec = ejecutar_reconciliacion(
             db,
-            progreso_callback=lambda a, t, d: _actualizar_progreso_recalculo(
-                inicio_mono, 1, "Reconciliación API + CSV", 0.0, 15.0, a, t, d
+            progreso_callback=lambda a, t, d: _reportar_progreso(
+                1, "Reconciliación API + CSV", 0.0, 15.0, a, t, d
             ),
         )
         with ClienteBinance() as cliente:
@@ -452,14 +539,14 @@ def _ejecutar_pipeline_con_progreso(db: Session, sin_red: bool) -> dict[str, Any
                 db,
                 cliente_binance=cliente,
                 permitir_red=not sin_red,
-                progreso_callback=lambda a, t, d: _actualizar_progreso_recalculo(
-                    inicio_mono, 2, "Valoración Histórica EUR", 15.0, 70.0, a, t, d
+                progreso_callback=lambda a, t, d: _reportar_progreso(
+                    2, "Valoración Histórica EUR", 15.0, 70.0, a, t, d
                 ),
             )
         fifo = recalcular_fiscal_fifo(
             db,
-            progreso_callback=lambda a, t, d: _actualizar_progreso_recalculo(
-                inicio_mono, 3, "Motor Fiscal FIFO AEAT", 85.0, 15.0, a, t, d
+            progreso_callback=lambda a, t, d: _reportar_progreso(
+                3, "Motor Fiscal FIFO AEAT", 85.0, 15.0, a, t, d
             ),
         )
         resultado = {"reconciliacion": rec, "valoracion_eur": val, "fifo": fifo}
@@ -479,6 +566,15 @@ def _ejecutar_pipeline_con_progreso(db: Session, sin_red: bool) -> dict[str, Any
             _estado_recalculo["restante_estimado_seg"] = 0
             _estado_recalculo["resultado"] = resultado
             _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        logger.info(
+            "[CONSOLIDACIÓN] Completada en %s: %d unificadas · %d valoradas EUR (%d sin cotización) · %d transmisiones FIFO (%d huecos).",
+            _formatear_duracion(transcurrido),
+            rec["total_unificadas"],
+            val["valoradas_eur"],
+            val["sin_cotizacion"],
+            fifo["total_transmisiones_fifo"],
+            fifo["huecos_fifo"],
+        )
         return resultado
     except Exception as exc:
         transcurrido = max(0, int(time.monotonic() - inicio_mono))
@@ -488,6 +584,7 @@ def _ejecutar_pipeline_con_progreso(db: Session, sin_red: bool) -> dict[str, Any
             _estado_recalculo["detalle_actual"] = f"Error durante el recálculo: {exc}"
             _estado_recalculo["transcurrido_seg"] = transcurrido
             _estado_recalculo["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+        logger.error("[CONSOLIDACIÓN] Error tras %s: %s", _formatear_duracion(transcurrido), exc)
         raise
 
 
