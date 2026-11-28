@@ -14,7 +14,7 @@ def test_endpoints_health_y_ready(entorno_aislado: dict[str, object]) -> None:
     assert resp_health.status_code == 200
     datos = resp_health.json()
     assert datos["status"] == "ok"
-    assert datos["version"] == "0.1.0"
+    assert datos["version"] == entorno_aislado["config"].VERSION
 
     resp_ready = client.get("/ready")
     assert resp_ready.status_code == 200

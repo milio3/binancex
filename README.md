@@ -21,8 +21,10 @@ uv sync
 # 2. Configurar credenciales Read-Only (opcional si usas solo CSV)
 copy .env.example .env
 
-# 3. Arrancar la interfaz Web (puerto 8050)
-uv run uvicorn app.main:app --host 127.0.0.1 --port 8050
+# 3. Arrancar la interfaz Web (puerto 8050) con el lanzador (abre el navegador)
+.\iniciar.bat
+# o directamente con uv:
+uv run python -m app.lanzador
 
 # 4. O usar directamente la CLI
 uv run python -m app.cli --help
