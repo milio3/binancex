@@ -2,9 +2,10 @@
 
 from collections import defaultdict
 import csv
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 import hashlib
 import io
+import re
 import tarfile
 from typing import Iterable
 import zipfile
@@ -16,16 +17,38 @@ from app.models.transacciones import ApunteCsvMayor
 from app.services.boveda_documental import actualizar_conteo_archivo, archivar_bytes_en_boveda
 
 
-def _parsear_fecha_csv_utc(valor: str) -> datetime:
+def _extraer_offset_utc_archivo(nombre_archivo: str) -> timedelta:
+    """Detecta un offset fijo tipo '(UTC+2)' o '(UTC-5)' en el nombre del CSV exportado."""
+    coinc = re.search(r"\(UTC([+-]\d{1,2})(?::(\d{2}))?\)", nombre_archivo, re.IGNORECASE)
+    if not coinc:
+        return timedelta(0)
+    horas = int(coinc.group(1))
+    minutos = int(coinc.group(2) or 0)
+    if horas < 0:
+        minutos = -minutos
+    return timedelta(hours=horas, minutes=minutos)
+
+
+def _parsear_fecha_csv_utc(valor: str, offset_origen: timedelta = timedelta(0)) -> datetime:
     texto = valor.strip().replace("/", "-")
     if texto.endswith("Z"):
         texto = texto[:-1]
-    for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S"):
+    dt: datetime | None = None
+    for fmt in (
+        "%Y-%m-%d %H:%M:%S.%f",
+        "%Y-%m-%d %H:%M:%S",
+        "%y-%m-%d %H:%M:%S.%f",
+        "%y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M:%S",
+    ):
         try:
-            return datetime.strptime(texto, fmt)
+            dt = datetime.strptime(texto, fmt)
+            break
         except ValueError:
             continue
-    return datetime.fromisoformat(texto).astimezone(UTC).replace(tzinfo=None)
+    if dt is None:
+        dt = datetime.fromisoformat(texto).astimezone(UTC).replace(tzinfo=None)
+    return dt - offset_origen
 
 
 def _iterar_csv_desde_bytes(nombre_archivo: str, contenido: bytes) -> Iterable[tuple[str, bytes]]:
@@ -145,21 +168,37 @@ def importar_archivo_extracto(
     fechas_vistas: list[datetime] = []
     contador_ocurrencias: dict[str, int] = defaultdict(int)
 
-    for _nombre_csv, bytes_csv in _iterar_csv_desde_bytes(nombre_archivo, contenido):
+    offset_csv = _extraer_offset_utc_archivo(nombre_archivo)
+
+    for nombre_csv, bytes_csv in _iterar_csv_desde_bytes(nombre_archivo, contenido):
+        offset_efectivo = _extraer_offset_utc_archivo(nombre_csv)
+        if offset_efectivo == timedelta(0):
+            offset_efectivo = offset_csv
         filas = _leer_filas_csv(bytes_csv)
         for fila in filas:
-            utc_str = fila.get("UTC_Time") or fila.get("Date(UTC)") or fila.get("Time")
-            moneda = (fila.get("Coin") or fila.get("Asset") or "").upper()
-            variacion_str = fila.get("Change") or fila.get("Amount")
-            operacion = fila.get("Operation") or fila.get("Type") or ""
-            cuenta = fila.get("Account") or "Spot"
-            observacion = fila.get("Remark") or ""
-            user_id = fila.get("User_ID") or fila.get("User ID") or None
+            utc_str = (
+                fila.get("UTC_Time")
+                or fila.get("Date(UTC)")
+                or fila.get("Time")
+                or fila.get("Tiempo")
+            )
+            moneda = (fila.get("Coin") or fila.get("Asset") or fila.get("Moneda") or "").upper()
+            variacion_str = fila.get("Change") or fila.get("Amount") or fila.get("Cambio")
+            operacion = (
+                fila.get("Operation")
+                or fila.get("Type")
+                or fila.get("Operación")
+                or fila.get("Operacion")
+                or ""
+            )
+            cuenta = fila.get("Account") or fila.get("Cuenta") or "Spot"
+            observacion = fila.get("Remark") or fila.get("Observación") or fila.get("Observacion") or ""
+            user_id = fila.get("User_ID") or fila.get("User ID") or fila.get("ID de usuario") or None
 
             if not utc_str or not moneda or variacion_str is None:
                 continue
 
-            fecha_utc = _parsear_fecha_csv_utc(utc_str)
+            fecha_utc = _parsear_fecha_csv_utc(utc_str, offset_origen=offset_efectivo)
             fechas_vistas.append(fecha_utc)
 
             clave_base = f"{fecha_utc.isoformat()}|{cuenta}|{operacion}|{moneda}|{variacion_str}|{observacion}"

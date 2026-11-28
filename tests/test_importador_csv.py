@@ -64,3 +64,39 @@ def test_importar_tar_gz_y_boveda_sha256(db_session, entorno_aislado: dict[str, 
     estado_boveda = verificar_integridad_boveda(db_session)
     assert estado_boveda["ok"] is True
     assert estado_boveda["verificados_ok"] == 1
+
+
+def test_importar_csv_cabeceras_espanol_y_offset_utc2(db_session, entorno_aislado: dict[str, object]) -> None:
+    """Soporta extractos exportados en español con fecha YY-MM-DD y sufijo (UTC+2)."""
+    from datetime import datetime
+    from app.services.reconciliador import ejecutar_reconciliacion
+
+    csv_es = (
+        "ID de usuario,Tiempo,Cuenta,Operación,Moneda,Cambio,Observación\n"
+        "12069232,25-01-03 12:13:38,Spot,Transaction Revenue,USDT,5.214,\n"
+        "12069232,25-01-03 12:13:38,Spot,Transaction Sold,BIO,-6.6,\n"
+        "12069232,25-01-03 12:13:38,Spot,Transaction Fee,USDT,-0.005214,\n"
+        "12069232,25-01-14 21:55:33,Spot,Transfer Between Spot and Strategy Account,USDT,100,\n"
+        "12069232,25-02-26 14:52:43,Funding,Crypto Box,CGPT,0.05,Binance Pay\n"
+    ).encode("utf-8")
+
+    res = importar_archivo_extracto(
+        db_session,
+        "Binance-Historial-de-transacciones-202604261737(UTC+2).csv",
+        csv_es,
+    )
+    assert res["archivos_procesados"] == 1
+    assert res["filas_nuevas"] == 5
+
+    apuntes = db_session.scalars(select(ApunteCsvMayor).order_by(ApunteCsvMayor.id.asc())).all()
+    assert apuntes[0].fecha_utc == datetime(2025, 1, 3, 10, 13, 38)
+    assert apuntes[0].moneda == "USDT"
+
+    ejecutar_reconciliacion(db_session)
+    from app.models.transacciones import TransaccionUnificada
+
+    txs = db_session.scalars(select(TransaccionUnificada).order_by(TransaccionUnificada.id.asc())).all()
+    tipos = {tx.tipo_evento for tx in txs}
+    assert "PERMUTA" in tipos
+    assert "MOVIMIENTO_INTERNO" in tipos
+    assert "INGRESO_AIRDROP" in tipos

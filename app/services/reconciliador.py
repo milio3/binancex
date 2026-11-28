@@ -406,7 +406,14 @@ def _normalizar_grupo_csv(id_grupo: str, filas: list[ApunteCsvMayor]) -> list[_C
         "bnb vault subscription",
         "bnb vault redemption",
     }
-    if op_lower in ops_internas or "subscription" in op_lower or "redemption" in op_lower or "sub-account" in op_lower:
+    if (
+        op_lower in ops_internas
+        or "subscription" in op_lower
+        or "redemption" in op_lower
+        or "sub-account" in op_lower
+        or "transfer between" in op_lower
+        or "transfer funds" in op_lower
+    ):
         positivos = [f for f in filas if f.variacion > 0]
         negativos = [f for f in filas if f.variacion < 0]
         return [
@@ -484,9 +491,12 @@ def _normalizar_grupo_csv(id_grupo: str, filas: list[ApunteCsvMayor]) -> list[_C
     elif any(k in op_lower for k in ("earn", "interest", "staking", "savings", "vault", "launchpool")):
         tipo = "INGRESO_EARN"
         es_propio = False
-    elif any(k in op_lower for k in ("distribution", "airdrop", "bonus", "reward")):
+    elif any(k in op_lower for k in ("distribution", "airdrop", "bonus", "reward", "crypto box")):
         tipo = "INGRESO_AIRDROP"
         es_propio = False
+    elif "asset recovery" in op_lower:
+        tipo = "AJUSTE_OTRO"
+        es_propio = True
     elif any(k in op_lower for k in ("commission", "rebate", "cashback", "referral")):
         tipo = "REEMBOLSO_FEE"
         es_propio = False
