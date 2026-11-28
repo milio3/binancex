@@ -79,7 +79,7 @@ def vista_ingesta(request: Request, db: Session = Depends(get_db)) -> HTMLRespon
     cfg = obtener_configuracion()
     contexto_sync = construir_contexto_estado_sync(db)
     contexto_recalculo = construir_contexto_estado_recalculo()
-    contexto_boveda = construir_contexto_boveda(db, pagina=1, tamano=7)
+    contexto_boveda = construir_contexto_boveda(db, pagina=1, tamano=5)
     return templates.TemplateResponse(
         request=request,
         name="pages/ingesta.html",

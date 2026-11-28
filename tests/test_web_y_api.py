@@ -200,3 +200,39 @@ def test_web_prioriza_api_y_muestra_progreso_detallado(
         with modulo_ingesta._lock_recalculo:
             modulo_ingesta._estado_recalculo.clear()
             modulo_ingesta._estado_recalculo.update(snap_rec_previo)
+
+
+def test_maquetacion_ui_boveda_graficas_e_informes(entorno_aislado: dict[str, object]) -> None:
+    """Verifica que la bóveda no use tabla con scroll horizontal, gráficas no tengan h-64 rígido e informes use 2 columnas."""
+    client = entorno_aislado["client"]
+
+    csv_bytes = (
+        "User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        "1,2025-03-01 09:00:00,Spot,Deposit,EUR,1000,SEPA\n"
+        "1,2025-03-01 09:10:00,Spot,Transaction Spend,EUR,-500,\n"
+        "1,2025-03-01 09:10:00,Spot,Transaction Buy,BTC,0.01,\n"
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("archivo_largo_de_extracto_binance_2025_completo.csv", csv_bytes, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+
+    resp_boveda = client.get("/api/v1/ingesta/boveda?pagina=1")
+    assert resp_boveda.status_code == 200
+    assert "overflow-x-auto" not in resp_boveda.text
+    assert "<table" not in resp_boveda.text
+    assert "truncate min-w-0" in resp_boveda.text
+
+    resp_informes = client.get("/informes")
+    assert resp_informes.status_code == 200
+    assert "lg:grid-cols-2" in resp_informes.text
+    assert "xl:grid-cols-5" not in resp_informes.text
+
+    resp_graficas = client.get("/graficas")
+    assert resp_graficas.status_code == 200
+    assert "xl:grid-cols-2" in resp_graficas.text
+    assert "h-64" not in resp_graficas.text

@@ -417,7 +417,7 @@ def consultar_estado_sincronizacion(request: Request, db: Session = Depends(get_
     }
 
 
-def construir_contexto_boveda(db: Session, pagina: int = 1, tamano: int = 7) -> dict[str, Any]:
+def construir_contexto_boveda(db: Session, pagina: int = 1, tamano: int = 5) -> dict[str, Any]:
     """Devuelve archivos de bóveda paginados para mantener vistas compactas sin scroll."""
     total = int(db.scalar(select(func.count(ArchivoBoveda.id))) or 0)
     total_paginas = max(ceil(total / tamano), 1)
@@ -600,7 +600,7 @@ def _tarea_recalculo_en_segundo_plano(sin_red: bool) -> None:
 def fragmento_tabla_boveda(
     request: Request,
     pagina: int = Query(default=1, ge=1),
-    tamano: int = Query(default=7, ge=1, le=50),
+    tamano: int = Query(default=5, ge=1, le=50),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Devuelve la tabla paginada de archivos custodiados en la bóveda SHA-256."""

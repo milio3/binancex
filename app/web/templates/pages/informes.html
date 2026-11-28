@@ -49,42 +49,42 @@
 </section>
 
 <!-- Resumen KPI compacto del periodo seleccionado -->
-<section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-5">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
     <span class="block text-[15px] text-[#ADB6C2]">Operaciones</span>
     <span class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ resumen.total_transacciones }}</span>
   </div>
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
     <span class="block text-[15px] text-[#ADB6C2]">Ganancia / Pérdida Neta</span>
     <span class="text-2xl font-bold tabular-nums font-mono {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
       {{ resumen.ganancia_patrimonial_neta_eur }} €
     </span>
   </div>
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
     <span class="block text-[15px] text-[#ADB6C2]">Ingresos Earn</span>
     <span class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono">{{ resumen.ingresos_earn_eur }} €</span>
   </div>
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
     <span class="block text-[15px] text-[#ADB6C2]">Comisiones</span>
     <span class="text-2xl font-bold text-[#F2CC7D] tabular-nums font-mono">{{ resumen.comisiones_totales_eur }} €</span>
   </div>
 </section>
 
-<!-- Catálogo de los 10 informes en rejilla 5x2 para ver todos a la vez sin scroll -->
-<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+<!-- Catálogo de los 10 informes en rejilla de 2 columnas para lectura cómoda -->
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
   {% for inf in catalogo_informes %}
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-3 hover:border-white/20 transition-colors">
-    <div class="space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <span class="inline-flex px-2.5 py-0.5 rounded-full text-[15px] font-semibold bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 tabular-nums">
-          Hoja {{ inf.id }}
-        </span>
-        <span class="px-2.5 py-0.5 rounded-lg bg-[#7DD9A5]/15 text-[#7DD9A5] text-[15px] font-medium">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 hover:border-white/20 transition-colors flex items-start gap-5">
+    <span class="shrink-0 px-3 py-1.5 rounded-lg text-[15px] font-semibold font-mono bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 tabular-nums">
+      Hoja {{ inf.id }}
+    </span>
+    <div class="flex-1 min-w-0 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-xl font-semibold text-[#F0F2F5] leading-snug">{{ inf.nombre }}</h3>
+        <span class="px-2.5 py-0.5 rounded-lg bg-[#7DD9A5]/15 text-[#7DD9A5] text-[15px] font-medium shrink-0">
           Incluido
         </span>
       </div>
-      <h3 class="text-lg font-semibold text-[#F0F2F5] leading-snug">{{ inf.nombre }}</h3>
-      <p class="text-[15px] text-[#C4CBD4] leading-snug">{{ inf.desc }}</p>
+      <p class="text-base text-[#C4CBD4] leading-relaxed">{{ inf.desc }}</p>
     </div>
   </div>
   {% endfor %}
