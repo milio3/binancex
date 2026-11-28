@@ -40,6 +40,7 @@
           <th class="py-3 px-4 font-semibold text-right">Libro Maestro</th>
           <th class="py-3 px-4 font-semibold text-right">Diferencia</th>
           <th class="py-3 px-4 font-semibold">Estado</th>
+          <th class="py-3 px-4 font-semibold">Motivo Probable / Solución</th>
         </tr>
       </thead>
       <tbody>
@@ -59,6 +60,7 @@
             <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#FF9292]/15 text-[#FF9292] border border-[#FF9292]/30">DESCUADRE</span>
             {% endif %}
           </td>
+          <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ c.motivo }}</td>
         </tr>
         {% endfor %}
       </tbody>

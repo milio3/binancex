@@ -48,25 +48,56 @@
   </div>
 </section>
 
-<!-- Resumen KPI compacto del periodo seleccionado -->
-<section class="grid grid-cols-2 lg:grid-cols-4 gap-5">
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
-    <span class="block text-[15px] text-[#ADB6C2]">Operaciones</span>
-    <span class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ resumen.total_transacciones }}</span>
+<!-- Resumen Ejecutivo Orientado al Usuario -->
+{% set fiat = analitica.resumen_fiat %}
+{% set rbal = analitica.resumen_balances %}
+<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
+    <span class="block text-[15px] text-[#ADB6C2]">Fiat Depositado / Comprado</span>
+    <span class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono">{{ fiat.total_compras_fiat_eur }} €</span>
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+      Depósitos SEPA: {{ fiat.total_depositado_eur }} € · {{ fiat.total_movimientos }} movs
+    </p>
   </div>
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
-    <span class="block text-[15px] text-[#ADB6C2]">Ganancia / Pérdida Neta</span>
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
+    <span class="block text-[15px] text-[#ADB6C2]">Balance Vivo (Coste FIFO)</span>
+    <span class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ rbal.coste_vivo_total_eur }} €</span>
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+      {{ rbal.activos_con_saldo_api }} criptos con saldo real en Binance
+    </p>
+  </div>
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
+    <span class="block text-[15px] text-[#ADB6C2]">Ganancia / Pérdida Neta FIFO</span>
     <span class="text-2xl font-bold tabular-nums font-mono {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
       {{ resumen.ganancia_patrimonial_neta_eur }} €
     </span>
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+      Earn: {{ resumen.ingresos_earn_eur }} € · Fees: {{ resumen.comisiones_totales_eur }} €
+    </p>
   </div>
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
-    <span class="block text-[15px] text-[#ADB6C2]">Ingresos Earn</span>
-    <span class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono">{{ resumen.ingresos_earn_eur }} €</span>
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
+    <span class="block text-[15px] text-[#ADB6C2]">Estado de Cuadre</span>
+    <span class="text-2xl font-bold tabular-nums font-mono {% if rbal.activos_descuadre == 0 %}text-[#7DD9A5]{% else %}text-[#F2CC7D]{% endif %}">
+      {{ rbal.activos_cuadrados }} / {{ rbal.total_activos_cuadre }} OK
+    </span>
+    <p class="text-[15px] text-[#C4CBD4]">
+      <a href="/auditoria" class="text-[#8AB4F8] hover:underline">{{ rbal.activos_descuadre }} descuadres por revisar</a>
+    </p>
   </div>
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1">
-    <span class="block text-[15px] text-[#ADB6C2]">Comisiones</span>
-    <span class="text-2xl font-bold text-[#F2CC7D] tabular-nums font-mono">{{ resumen.comisiones_totales_eur }} €</span>
+</section>
+
+<!-- Accesos rápidos a la vista visual y diagnóstico -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
+  <p class="text-base text-[#C4CBD4]">
+    ¿Prefieres ver tus <strong>compras Fiat</strong> y el <strong>balance final por criptomoneda</strong> en pantalla sin abrir el Excel?
+  </p>
+  <div class="flex flex-wrap items-center gap-3">
+    <a href="/graficas{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}" class="h-11 px-5 rounded-lg bg-[#8AB4F8]/15 hover:bg-[#8AB4F8]/25 border border-[#8AB4F8]/35 text-[#8AB4F8] text-[15px] font-semibold inline-flex items-center">
+      Abrir Informe Visual y Balances
+    </a>
+    <a href="/auditoria" class="h-11 px-5 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/15 text-[#F2CC7D] text-[15px] font-semibold inline-flex items-center">
+      Ver Causas de Descuadres
+    </a>
   </div>
 </section>
 

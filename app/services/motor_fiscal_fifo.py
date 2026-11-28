@@ -9,7 +9,8 @@ from typing import Any
 from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.fiscal import LoteFifo, TransmisionFifo
+from app.models.fiscal import InstantaneaSaldo, LoteFifo, ResumenCuadreActivo, TransmisionFifo
+from app.models.tipos import normalizar_decimal_str
 from app.models.transacciones import TransaccionUnificada
 
 DOS_DECIMALES = Decimal("0.01")
@@ -553,6 +554,134 @@ def obtener_datos_analiticos(
         }
     )
 
+    # Resumen y detalle de movimientos Fiat (depósitos, retiros y compras/ventas con EUR)
+    monedas_fiat = {"EUR", "USD", "GBP"}
+    q_fiat = select(TransaccionUnificada).where(
+        or_(
+            TransaccionUnificada.tipo_evento.in_(["DEPOSITO_FIAT", "RETIRO_FIAT"]),
+            TransaccionUnificada.moneda_entrada.in_(monedas_fiat),
+            TransaccionUnificada.moneda_salida.in_(monedas_fiat),
+        )
+    )
+    if anio is not None:
+        q_fiat = q_fiat.where(TransaccionUnificada.anio_fiscal == anio)
+    if mon_filtro:
+        q_fiat = q_fiat.where(
+            or_(
+                TransaccionUnificada.moneda_entrada == mon_filtro,
+                TransaccionUnificada.moneda_salida == mon_filtro,
+            )
+        )
+    txs_fiat = list(db.scalars(q_fiat.order_by(TransaccionUnificada.fecha_utc.asc(), TransaccionUnificada.id.asc())).all())
+
+    total_depositado_eur = Decimal("0")
+    total_retirado_eur = Decimal("0")
+    total_compras_fiat_eur = Decimal("0")
+    total_ventas_fiat_eur = Decimal("0")
+    movimientos_fiat: list[dict[str, Any]] = []
+
+    for tx in txs_fiat:
+        # Excluir micro-intereses Earn en EUR de la tabla de compras/depósitos Fiat para no ensuciarla
+        if tx.tipo_evento in {"INGRESO_EARN", "INGRESO_AIRDROP", "REEMBOLSO_FEE"}:
+            continue
+        val_eur = tx.valor_eur_operacion or Decimal("0")
+        if tx.tipo_evento == "DEPOSITO_FIAT":
+            total_depositado_eur += val_eur
+        elif tx.tipo_evento == "RETIRO_FIAT":
+            total_retirado_eur += val_eur
+        elif tx.tipo_evento == "COMPRA" and tx.moneda_salida in monedas_fiat:
+            total_compras_fiat_eur += val_eur
+        elif tx.tipo_evento == "VENTA" and tx.moneda_entrada in monedas_fiat:
+            total_ventas_fiat_eur += val_eur
+
+        movimientos_fiat.append(
+            {
+                "id": tx.id,
+                "fecha": tx.fecha_madrid[:19].replace("T", " "),
+                "tipo": tx.tipo_evento,
+                "tipo_legible": ETIQUETAS_TIPO.get(tx.tipo_evento, tx.tipo_evento),
+                "categoria": tx.categoria_origen,
+                "moneda_entrada": tx.moneda_entrada,
+                "cantidad_entrada": normalizar_decimal_str(tx.cantidad_entrada) if tx.cantidad_entrada is not None else None,
+                "moneda_salida": tx.moneda_salida,
+                "cantidad_salida": normalizar_decimal_str(tx.cantidad_salida) if tx.cantidad_salida is not None else None,
+                "moneda_comision": tx.moneda_comision,
+                "cantidad_comision": normalizar_decimal_str(tx.cantidad_comision) if tx.cantidad_comision is not None else None,
+                "valor_eur": _q2(val_eur),
+                "origen": tx.origen_dato,
+            }
+        )
+
+    # Balance final por criptomoneda: combina Instantánea API real + Lotes FIFO vivos + Cuadre
+    instantaneas = {s.moneda: s for s in db.scalars(select(InstantaneaSaldo)).all()}
+    cuadres = {c.moneda: c for c in db.scalars(select(ResumenCuadreActivo)).all()}
+    lotes_vivos = list(db.scalars(select(LoteFifo).where(LoteFifo.cantidad_disponible > 0)).all())
+
+    fifo_cant: dict[str, Decimal] = defaultdict(Decimal)
+    fifo_coste: dict[str, Decimal] = defaultdict(Decimal)
+    for lote in lotes_vivos:
+        fifo_cant[lote.moneda] += lote.cantidad_disponible
+        fifo_coste[lote.moneda] += lote.cantidad_disponible * lote.coste_unitario_eur
+
+    monedas_balance = set(instantaneas.keys()) | set(fifo_cant.keys())
+    if mon_filtro:
+        monedas_balance = {m for m in monedas_balance if m == mon_filtro}
+
+    balances_activos: list[dict[str, Any]] = []
+    for mon in monedas_balance:
+        inst = instantaneas.get(mon)
+        cuadre = cuadres.get(mon)
+        s_api = inst.saldo_total_api if inst else Decimal("0")
+        s_spot = inst.saldo_spot if inst else Decimal("0")
+        s_earn = inst.saldo_earn if inst else Decimal("0")
+        s_fund = inst.saldo_funding if inst else Decimal("0")
+        cant_fifo = fifo_cant.get(mon, Decimal("0"))
+        coste_fifo = _q2(fifo_coste.get(mon, Decimal("0")))
+
+        # Omitir monedas con saldo API 0 y coste FIFO 0 y sin presencia relevante
+        if s_api == 0 and cant_fifo == 0:
+            continue
+
+        balances_activos.append(
+            {
+                "moneda": mon,
+                "saldo_api": normalizar_decimal_str(s_api),
+                "saldo_api_num": float(s_api),
+                "saldo_spot": normalizar_decimal_str(s_spot),
+                "saldo_earn": normalizar_decimal_str(s_earn),
+                "saldo_funding": normalizar_decimal_str(s_fund),
+                "cantidad_fifo": normalizar_decimal_str(cant_fifo),
+                "coste_vivo_eur": coste_fifo,
+                "estado_cuadre": cuadre.estado if cuadre else "SIN_CUADRE",
+                "diferencia_cuadre": normalizar_decimal_str(cuadre.diferencia) if cuadre else "0",
+            }
+        )
+
+    balances_activos.sort(
+        key=lambda b: (
+            0 if b["saldo_api_num"] > 0 else 1,
+            -float(b["coste_vivo_eur"]),
+            -b["saldo_api_num"],
+            b["moneda"],
+        )
+    )
+
+    coste_vivo_total = _q2(sum((b["coste_vivo_eur"] for b in balances_activos), Decimal("0")))
+    max_coste_bal = max((b["coste_vivo_eur"] for b in balances_activos), default=Decimal("1"))
+    if max_coste_bal <= 0:
+        max_coste_bal = Decimal("1")
+    for b in balances_activos:
+        b["ancho_coste_pct"] = round(float(b["coste_vivo_eur"] / max_coste_bal * Decimal("100")), 1)
+
+    todos_cuadres = list(cuadres.values())
+    resumen_balances = {
+        "activos_con_saldo_api": sum(1 for s in instantaneas.values() if s.saldo_total_api > 0),
+        "coste_vivo_total_eur": coste_vivo_total,
+        "activos_cuadrados": sum(1 for c in todos_cuadres if c.estado == "CUADRADO"),
+        "activos_descuadre": sum(1 for c in todos_cuadres if c.estado == "DESCUADRE"),
+        "total_activos_cuadre": len(todos_cuadres),
+    }
+
     return {
         "kpis": {
             "resultado_neto_eur": _q2(resultado_neto),
@@ -569,4 +698,14 @@ def obtener_datos_analiticos(
         "distribucion_tipos": distribucion_tipos,
         "top_activos": top_activos,
         "monedas_disponibles": monedas_disp,
+        "resumen_fiat": {
+            "total_depositado_eur": _q2(total_depositado_eur),
+            "total_retirado_eur": _q2(total_retirado_eur),
+            "total_compras_fiat_eur": _q2(total_compras_fiat_eur),
+            "total_ventas_fiat_eur": _q2(total_ventas_fiat_eur),
+            "total_movimientos": len(movimientos_fiat),
+            "movimientos": movimientos_fiat,
+        },
+        "balances_activos": balances_activos,
+        "resumen_balances": resumen_balances,
     }

@@ -34,6 +34,52 @@
   </div>
 </section>
 
+{% if diagnostico_global.total_descuadres > 0 %}
+<!-- Panel explicativo de por qué hay descuadres y opciones para resolverlos -->
+<section class="bg-[#20252C] border border-[#F2CC7D]/30 rounded-xl p-6 space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-[#F2CC7D]">
+        Diagnóstico de Descuadres ({{ diagnostico_global.total_descuadres }} activos) y Cómo Solucionarlo
+      </h2>
+      <p class="text-[15px] text-[#C4CBD4]">
+        {% if not diagnostico_global.tiene_csv %}
+        Actualmente no hay ningún <strong>Extracto Anual CSV</strong> importado (0 apuntes CSV): el cálculo depende solo de la API de Binance, que omite pares antiguos/delistados, canjes y algunas compras Spot.
+        {% else %}
+        Hay {{ diagnostico_global.total_apuntes_csv }} apuntes CSV importados. Revisa abajo el motivo probable de cada moneda restante.
+        {% endif %}
+      </p>
+    </div>
+    <a href="/ingesta" class="h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-[15px] font-semibold inline-flex items-center">
+      Subir Extracto CSV Anual
+    </a>
+  </div>
+
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-[15px]">
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+      <div class="font-semibold text-[#F0F2F5]">1. Compras / Ventas Spot faltantes</div>
+      <p class="text-[#ADB6C2]">
+        Aparecen saldos negativos cuando hubo retiros o permutas pero la API no devolvió la compra original.
+        <strong>Solución:</strong> Descarga en Binance <em>"Generar todos los extractos"</em> (.tar.gz/.csv) y súbelo en Extracción API + CSV.
+      </p>
+    </div>
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+      <div class="font-semibold text-[#F0F2F5]">2. Migraciones y Tokens UP/DOWN</div>
+      <p class="text-[#ADB6C2]">
+        Canjes como <code>NPXS→PUNDIX</code>, <code>MATIC→POL</code> o tokens apalancados retirados no figuran en Spot API.
+        <strong>Solución:</strong> El CSV anual incluye los apuntes de migración/canje.
+      </p>
+    </div>
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+      <div class="font-semibold text-[#F0F2F5]">3. Polvo residual y redondeos</div>
+      <p class="text-[#ADB6C2]">
+        Diferencias menores a <code>0.001</code> unidades (céntimos o fracciones de dust) no afectan al resultado fiscal AEAT.
+      </p>
+    </div>
+  </div>
+</section>
+{% endif %}
+
 <!-- Pestañas con paginación HTMX para mantener la vista en una sola pantalla -->
 <section x-data="{ tab: 'cuadres' }" class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3">

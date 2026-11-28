@@ -236,3 +236,66 @@ def test_maquetacion_ui_boveda_graficas_e_informes(entorno_aislado: dict[str, ob
     assert resp_graficas.status_code == 200
     assert "xl:grid-cols-2" in resp_graficas.text
     assert "h-64" not in resp_graficas.text
+
+
+def test_resumen_fiat_balances_y_diagnostico_descuadres(entorno_aislado: dict[str, object]) -> None:
+    """Verifica el resumen Fiat, el balance por criptomoneda y el diagnóstico de descuadres."""
+    from decimal import Decimal
+    from app.models.fiscal import ResumenCuadreActivo
+    from app.services.reconciliador import diagnosticar_descuadre
+
+    client = entorno_aislado["client"]
+
+    csv_bytes = (
+        "User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        "1,2025-03-01 09:00:00,Spot,Deposit,EUR,1000,SEPA\n"
+        "1,2025-03-01 09:10:00,Spot,Transaction Spend,EUR,-500,\n"
+        "1,2025-03-01 09:10:00,Spot,Transaction Buy,BTC,0.01,\n"
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("extracto_fiat_2025.csv", csv_bytes, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+
+    resp_graficas = client.get("/graficas")
+    assert resp_graficas.status_code == 200
+    assert "Compras y Movimientos Fiat (EUR)" in resp_graficas.text
+    assert "Balance Final por Criptomoneda" in resp_graficas.text
+    assert "1000.00 €" in resp_graficas.text
+    assert "500.00 €" in resp_graficas.text
+
+    resp_informes = client.get("/informes")
+    assert resp_informes.status_code == 200
+    assert "Fiat Depositado / Comprado" in resp_informes.text
+    assert "Balance Vivo (Coste FIFO)" in resp_informes.text
+
+    resp_cuadres = client.get("/api/v1/auditoria/cuadres-tabla")
+    assert resp_cuadres.status_code == 200
+    assert "Motivo Probable / Solución" in resp_cuadres.text
+
+    c_neg = ResumenCuadreActivo(
+        moneda="XRP",
+        saldo_api=Decimal("0"),
+        saldo_csv_neto=Decimal("0"),
+        saldo_libro_maestro=Decimal("-50"),
+        diferencia=Decimal("-50"),
+        estado="DESCUADRE",
+        actualizado_en_madrid="2026-11-28T21:00:00+01:00",
+    )
+    diag = diagnosticar_descuadre(c_neg, tiene_csv=False)
+    assert diag["categoria"] == "FALTA_COMPRA_SPOT"
+
+    c_mig = ResumenCuadreActivo(
+        moneda="NPXS",
+        saldo_api=Decimal("0"),
+        saldo_csv_neto=Decimal("0"),
+        saldo_libro_maestro=Decimal("612"),
+        diferencia=Decimal("612"),
+        estado="DESCUADRE",
+        actualizado_en_madrid="2026-11-28T21:00:00+01:00",
+    )
+    assert diagnosticar_descuadre(c_mig, tiene_csv=False)["categoria"] == "MIGRACION_TOKEN"

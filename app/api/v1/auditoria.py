@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db, verificar_integridad_sqlite
 from app.models.fiscal import LoteFifo, ResumenCuadreActivo
+from app.models.transacciones import ApunteCsvMayor
 from app.schemas.fiscal import CuadreActivoOut, LoteFifoOut
 from app.services.boveda_documental import verificar_integridad_boveda
+from app.services.reconciliador import diagnosticar_descuadre
 
 router = APIRouter(prefix="/api/v1/auditoria", tags=["Auditoría"])
 templates = Jinja2Templates(directory="app/web/templates")
@@ -39,12 +41,25 @@ def consultar_cuadres_paginados(
     total_paginas = max(ceil(total / tamano), 1)
     pagina_ok = min(pagina, total_paginas)
     items = db.scalars(
-        stmt.order_by(ResumenCuadreActivo.moneda.asc())
+        stmt.order_by(ResumenCuadreActivo.estado.asc(), ResumenCuadreActivo.moneda.asc())
         .offset((pagina_ok - 1) * tamano)
         .limit(tamano)
     ).all()
+    tiene_csv = int(db.scalar(select(func.count(ApunteCsvMayor.id))) or 0) > 0
+    cuadres_enriquecidos = [
+        {
+            "moneda": item.moneda,
+            "saldo_api": item.saldo_api,
+            "saldo_csv_neto": item.saldo_csv_neto,
+            "saldo_libro_maestro": item.saldo_libro_maestro,
+            "diferencia": item.diferencia,
+            "estado": item.estado,
+            "motivo": diagnosticar_descuadre(item, tiene_csv=tiene_csv)["motivo"],
+        }
+        for item in items
+    ]
     return {
-        "cuadres": list(items),
+        "cuadres": cuadres_enriquecidos,
         "total": total,
         "pagina": pagina_ok,
         "tamano": tamano,

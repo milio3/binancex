@@ -22,6 +22,7 @@ from app.models.fiscal import LoteFifo, ResumenCuadreActivo
 from app.models.transacciones import TransaccionUnificada
 from app.services.boveda_documental import verificar_integridad_boveda
 from app.services.motor_fiscal_fifo import obtener_datos_analiticos, obtener_resumen_fiscal_anual
+from app.services.reconciliador import obtener_diagnostico_global_cuadres
 
 router = APIRouter(tags=["Web UI"])
 templates = Jinja2Templates(directory="app/web/templates")
@@ -166,17 +167,18 @@ def vista_informes(
     anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
     resumen = obtener_resumen_fiscal_anual(db, anio=anio_int)
+    analitica = obtener_datos_analiticos(db, anio=anio_int)
     catalogo_informes: list[dict[str, Any]] = [
         {"id": "01", "nombre": "Resumen Fiscal AEAT", "desc": "Casillas de Base del Ahorro, Earn, Airdrops y Comisiones."},
         {"id": "02", "nombre": "Ganancias de Capital (FIFO)", "desc": "Desglose lote a lote de cada venta, permuta y fee."},
         {"id": "03", "nombre": "Ingresos Earn y Airdrops", "desc": "Rendimientos pasivos valorados en EUR en su fecha."},
         {"id": "04", "nombre": "Libro Maestro Completo", "desc": "Registro unificado API + CSV con contravalor EUR."},
         {"id": "05", "nombre": "Comisiones y Fees Pagadas", "desc": "Comisiones de trading, red blockchain y Fiat."},
-        {"id": "06", "nombre": "Trazabilidad Fiat y On-Chain", "desc": "Depósitos/retiros SEPA, tarjeta y transferencias TxID."},
-        {"id": "07", "nombre": "Inventario Lotes FIFO Vivos", "desc": "Coste y fecha original de activos restantes."},
-        {"id": "08", "nombre": "Tenencias Anuales (Mod. 721)", "desc": "Unidades en cartera al 31 de diciembre por ejercicio."},
+        {"id": "06", "nombre": "Trazabilidad Fiat y On-Chain", "desc": "Compras con tarjeta/SEPA, depósitos/retiros EUR y transferencias TxID."},
+        {"id": "07", "nombre": "Inventario Lotes FIFO Vivos", "desc": "Balance y coste original de las criptomonedas que aún conservas."},
+        {"id": "08", "nombre": "Tenencias Anuales (Mod. 721)", "desc": "Balance final de cada criptomoneda al 31 de diciembre por ejercicio."},
         {"id": "09", "nombre": "Disposiciones No Gravables", "desc": "Movimientos internos y retiros a autocustodia propia."},
-        {"id": "10", "nombre": "Auditoría y Bóveda SHA-256", "desc": "Cuadre matemático de saldos y huella criptográfica."},
+        {"id": "10", "nombre": "Auditoría y Bóveda SHA-256", "desc": "Cuadre matemático de saldos, descuadres y huella criptográfica."},
     ]
     return templates.TemplateResponse(
         request=request,
@@ -187,6 +189,7 @@ def vista_informes(
             "anios": anios,
             "anio_seleccionado": anio_int,
             "resumen": resumen,
+            "analitica": analitica,
             "catalogo_informes": catalogo_informes,
         },
     )
@@ -204,6 +207,7 @@ def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResp
     ).quantize(Decimal("0.01"))
     ctx_cuadres = consultar_cuadres_paginados(db, pagina=1, tamano=8)
     ctx_lotes = consultar_lotes_paginados(db, pagina=1, tamano=8)
+    diagnostico_global = obtener_diagnostico_global_cuadres(db)
     return templates.TemplateResponse(
         request=request,
         name="pages/auditoria.html",
@@ -216,5 +220,6 @@ def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResp
             "estado_boveda": estado_boveda,
             "ctx_cuadres": ctx_cuadres,
             "ctx_lotes": ctx_lotes,
+            "diagnostico_global": diagnostico_global,
         },
     )

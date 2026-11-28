@@ -742,3 +742,89 @@ def recalcular_cuadre_saldos(db: Session) -> list[ResumenCuadreActivo]:
 
     db.flush()
     return registros
+
+
+_TOKENS_MIGRADOS: dict[str, str] = {
+    "NPXS": "Migración/redenominación NPXS → PUNDIX (1000:1)",
+    "PUNDIX": "Migración/redenominación NPXS → PUNDIX (1000:1)",
+    "MATIC": "Migración de token MATIC → POL",
+    "POL": "Migración de token MATIC → POL",
+    "BTT": "Redenominación BTT → BTTC (1:1000)",
+    "BTTC": "Redenominación BTT → BTTC (1:1000)",
+    "LUNA": "Split/migración Terra LUNA → LUNC",
+    "LUNC": "Split/migración Terra LUNA → LUNC",
+    "GAL": "Migración GAL → G",
+    "DAR": "Migración DAR → D",
+    "RNDR": "Migración RNDR → RENDER",
+}
+
+
+def diagnosticar_descuadre(cuadre: ResumenCuadreActivo, tiene_csv: bool) -> dict[str, str]:
+    """Clasifica la causa probable de un descuadre y sugiere cómo resolverlo."""
+    if cuadre.estado == "CUADRADO":
+        return {"categoria": "CUADRADO", "motivo": "Cuadrado dentro de tolerancia."}
+    if cuadre.estado == "SOLO_HISTORICO":
+        return {
+            "categoria": "SOLO_HISTORICO",
+            "motivo": "Sin instantánea API; saldo calculado solo con histórico.",
+        }
+
+    mon = cuadre.moneda.upper()
+    if mon in _TOKENS_MIGRADOS:
+        return {
+            "categoria": "MIGRACION_TOKEN",
+            "motivo": f"{_TOKENS_MIGRADOS[mon]}. Requiere extracto CSV anual para ver el canje.",
+        }
+    if mon.endswith(("UP", "DOWN")) and len(mon) > 4:
+        return {
+            "categoria": "TOKEN_APALANCADO",
+            "motivo": "Token apalancado (BLVT) retirado de Spot; su historial solo está en el CSV anual.",
+        }
+    if abs(cuadre.diferencia) <= Decimal("0.001"):
+        return {
+            "categoria": "REDONDEO_POLVO",
+            "motivo": "Diferencia mínima por redondeo o polvo residual (< 0.001 uds).",
+        }
+    if not tiene_csv and cuadre.saldo_libro_maestro < 0:
+        return {
+            "categoria": "FALTA_COMPRA_SPOT",
+            "motivo": "Hay salidas/ventas sin las compras previas en API. Sube el CSV anual de Binance.",
+        }
+    if not tiene_csv and cuadre.saldo_libro_maestro > 0 and cuadre.saldo_api == 0:
+        return {
+            "categoria": "FALTA_VENTA_O_RETIRO",
+            "motivo": "Entradas registradas cuya venta o retiro no devolvió la API. Sube el CSV anual.",
+        }
+    if cuadre.saldo_api > 0 and cuadre.saldo_libro_maestro == 0:
+        return {
+            "categoria": "AIRDROP_O_DEPOSITO_NO_SINCRONIZADO",
+            "motivo": "Saldo real en Binance (airdrop/Launchpool) sin apunte de entrada en API. Sube el CSV anual.",
+        }
+    return {
+        "categoria": "OTRO_DESCUADRE",
+        "motivo": "Operación parcial entre API y Libro Maestro. Revisa con el CSV anual.",
+    }
+
+
+def obtener_diagnostico_global_cuadres(db: Session) -> dict[str, Any]:
+    """Resume los descuadres agrupados por causa raíz para guiar al usuario."""
+    from sqlalchemy import func
+
+    total_csv = int(db.scalar(select(func.count(ApunteCsvMayor.id))) or 0)
+    tiene_csv = total_csv > 0
+    cuadres = list(db.scalars(select(ResumenCuadreActivo)).all())
+
+    descuadres = [c for c in cuadres if c.estado == "DESCUADRE"]
+    conteo_cat: dict[str, int] = defaultdict(int)
+    for c in descuadres:
+        diag = diagnosticar_descuadre(c, tiene_csv=tiene_csv)
+        conteo_cat[diag["categoria"]] += 1
+
+    return {
+        "total_activos": len(cuadres),
+        "total_cuadrados": sum(1 for c in cuadres if c.estado == "CUADRADO"),
+        "total_descuadres": len(descuadres),
+        "tiene_csv": tiene_csv,
+        "total_apuntes_csv": total_csv,
+        "por_categoria": dict(conteo_cat),
+    }
