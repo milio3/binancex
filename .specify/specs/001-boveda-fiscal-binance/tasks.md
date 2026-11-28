@@ -3,9 +3,9 @@
 - [x] **[T001]** Inicializar repositorio Git, entorno `uv`, `pyproject.toml`, `requirements.txt`, `.env.example`, `.gitignore` y `README.md`.
 - [x] **[T002]** Implementar `app/core/config.py`, `app/core/database.py` (SQLite WAL + `PRAGMA integrity_check` + respaldo `.backup`) y `app/models/` (`DecimalExacto`, bóveda, transacciones, fiscal).
 - [x] **[T003]** Crear esquemas Pydantic v2 en `app/schemas/` y tests base (`tests/conftest.py` aislado y `tests/test_health.py`).
-- [ ] **[T004]** Implementar `app/services/boveda_documental.py` con almacenamiento inmutable y manifiesto `SHA-256`.
-- [ ] **[T005]** Implementar `app/services/cliente_binance.py` y `app/services/sincronizador_api.py` (firma HMAC, control de peso, paginación `fromId=0` y ventanas temporales).
-- [ ] **[T006]** Implementar `app/services/importador_csv.py` (lector `.tar.gz`/`.zip`/`.csv` y agrupador determinista del Libro Mayor) + tests unitarios.
+- [x] **[T004]** Implementar `app/services/boveda_documental.py` con almacenamiento inmutable y manifiesto `SHA-256`.
+- [x] **[T005]** Implementar `app/services/cliente_binance.py` y `app/services/sincronizador_api.py` (firma HMAC, control de peso, paginación `fromId=0` y ventanas temporales).
+- [x] **[T006]** Implementar `app/services/importador_csv.py` (lector `.tar.gz`/`.zip`/`.csv` y agrupador determinista del Libro Mayor) + tests unitarios.
 - [ ] **[T007]** Implementar `app/services/reconciliador.py` (cruce API vs CSV sin duplicados y auditoría de saldos) + tests con `MockTransport`.
 - [ ] **[T008]** Implementar `app/services/cotizador_eur.py` (caché local, Binance Klines EUR/USDT/BTC y fallback BCE) + tests unitarios.
 - [ ] **[T009]** Implementar `app/services/motor_fiscal_fifo.py` (colas FIFO estrictas AEAT, permutas, comisiones en tercera moneda, Earn/Airdrops y lotes vivos) + tests matemáticos exhaustivos.
