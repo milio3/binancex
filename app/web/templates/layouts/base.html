@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}BinanceX — Bóveda Documental y Fiscal AEAT{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js"></script>
+  <link rel="stylesheet" href="/static/css/binancex.css" />
+</head>
+<body class="min-h-screen bg-[#171A1F] text-[#F0F2F5] selection:bg-[#8AB4F8]/30">
+  <div class="min-h-screen flex flex-col">
+    <!-- Barra de navegación superior ergonómica -->
+    <header class="bg-[#20252C] border-b border-white/10 sticky top-0 z-30">
+      <div class="max-w-[1680px] mx-auto px-6 lg:px-10 h-20 flex items-center justify-between gap-6">
+        <a href="/" class="flex items-center gap-3 text-[#F0F2F5] hover:text-[#8AB4F8] transition-colors">
+          <span class="w-10 h-10 rounded-xl bg-[#8AB4F8]/15 border border-[#8AB4F8]/30 flex items-center justify-center text-[#8AB4F8]">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 5.625c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125" />
+            </svg>
+          </span>
+          <div>
+            <span class="text-xl font-bold tracking-tight block leading-none">BinanceX</span>
+            <span class="text-[15px] text-[#ADB6C2] block mt-1">Bóveda AEAT · FIFO</span>
+          </div>
+        </a>
+
+        <nav aria-label="Navegación principal" class="flex items-center gap-2 lg:gap-3 flex-wrap">
+          {% set nav_items = [
+            ('/', 'dashboard', 'Panel Fiscal'),
+            ('/ingesta', 'ingesta', 'Doble Blindaje'),
+            ('/transacciones', 'transacciones', 'Libro Maestro'),
+            ('/informes', 'informes', 'Informes Summ'),
+            ('/auditoria', 'auditoria', 'Auditoría y Lotes')
+          ] %}
+          {% for href, clave, etiqueta in nav_items %}
+          <a
+            href="{{ href }}"
+            class="h-12 px-5 rounded-lg inline-flex items-center gap-2 text-base font-medium transition-colors
+            {% if pagina_activa == clave %}
+              bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/35
+            {% else %}
+              text-[#C4CBD4] hover:text-[#F0F2F5] hover:bg-[#282F38] border border-transparent
+            {% endif %}"
+          >
+            {{ etiqueta }}
+          </a>
+          {% endfor %}
+        </nav>
+
+        <div class="hidden xl:flex items-center gap-3 text-[15px] text-[#ADB6C2] tabular-nums">
+          <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#282F38] border border-white/10">
+            <span class="w-2.5 h-2.5 rounded-full bg-[#7DD9A5]"></span>
+            v{{ version }} · Europe/Madrid
+          </span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Contenido principal -->
+    <main class="flex-1 max-w-[1680px] w-full mx-auto px-6 lg:px-10 py-8 space-y-8">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

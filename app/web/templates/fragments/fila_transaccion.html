@@ -1,0 +1,42 @@
+<tr id="fila-tx-{{ tx.id }}" class="h-14 border-b border-white/10 hover:bg-[#303844]/40 transition-colors">
+  <td class="py-3.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums whitespace-nowrap">
+    {{ tx.fecha_madrid[:19].replace('T', ' ') }}
+  </td>
+  <td class="py-3.5 px-4">
+    <span class="block text-base font-semibold text-[#F0F2F5]">{{ tx.tipo_evento }}</span>
+    <span class="block text-[15px] text-[#ADB6C2]">{{ tx.categoria_origen }}</span>
+  </td>
+  <td class="py-3.5 px-4 text-base text-[#7DD9A5] tabular-nums font-mono whitespace-nowrap">
+    {% if tx.moneda_entrada %}+{{ tx.cantidad_entrada }} {{ tx.moneda_entrada }}{% else %}—{% endif %}
+  </td>
+  <td class="py-3.5 px-4 text-base text-[#FF9292] tabular-nums font-mono whitespace-nowrap">
+    {% if tx.moneda_salida %}-{{ tx.cantidad_salida }} {{ tx.moneda_salida }}{% else %}—{% endif %}
+  </td>
+  <td class="py-3.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums font-mono whitespace-nowrap">
+    {% if tx.moneda_comision %}{{ tx.cantidad_comision }} {{ tx.moneda_comision }}{% else %}—{% endif %}
+  </td>
+  <td class="py-3.5 px-4 text-base text-right text-[#F0F2F5] tabular-nums font-mono whitespace-nowrap">
+    {% if tx.valor_eur_operacion is not none %}{{ "%.2f"|format(tx.valor_eur_operacion) }} €{% else %}—{% endif %}
+  </td>
+  <td class="py-3.5 px-4 space-y-1">
+    <span class="inline-flex px-2.5 py-0.5 rounded-md text-[15px] bg-[#282F38] text-[#C4CBD4] border border-white/10">
+      {{ tx.origen_dato }}
+    </span>
+    {% if tx.tipo_evento == 'RETIRO_CRIPTO' %}
+    <button
+      type="button"
+      hx-post="/api/v1/transacciones/{{ tx.id }}/alternar-traspaso"
+      hx-target="#fila-tx-{{ tx.id }}"
+      hx-swap="outerHTML"
+      class="block mt-1 px-3 py-1 rounded-md text-[15px] font-medium cursor-pointer border
+      {% if tx.es_traspaso_propio %}
+        bg-[#7DD9A5]/15 text-[#7DD9A5] border-[#7DD9A5]/30
+      {% else %}
+        bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/30
+      {% endif %}"
+    >
+      {% if tx.es_traspaso_propio %}Traspaso Propio (No gravable){% else %}Pago a Tercero (Gravable){% endif %}
+    </button>
+    {% endif %}
+  </td>
+</tr>

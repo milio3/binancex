@@ -4,10 +4,16 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.api.health import router as health_router
+from app.api.v1.auditoria import router as auditoria_router
+from app.api.v1.informes import router as informes_router
+from app.api.v1.ingesta import router as ingesta_router
+from app.api.v1.transacciones import router as transacciones_router
 from app.core.config import obtener_configuracion
 from app.core.database import inicializar_bd
+from app.web.routes import router as web_router
 
 
 @asynccontextmanager
@@ -27,7 +33,13 @@ def crear_aplicacion() -> FastAPI:
         version=cfg.VERSION,
         lifespan=ciclo_vida,
     )
+    aplicacion.mount("/static", StaticFiles(directory="app/web/static"), name="static")
     aplicacion.include_router(health_router)
+    aplicacion.include_router(ingesta_router)
+    aplicacion.include_router(transacciones_router)
+    aplicacion.include_router(informes_router)
+    aplicacion.include_router(auditoria_router)
+    aplicacion.include_router(web_router)
     return aplicacion
 
 

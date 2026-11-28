@@ -1,0 +1,112 @@
+{% extends "layouts/base.html" %}
+{% block title %}Auditoría de Saldos y Lotes Vivos — BinanceX{% endblock %}
+
+{% block content %}
+<section class="space-y-2 max-w-prose">
+  <h1 class="text-[32px] font-bold tracking-tight text-[#F0F2F5]">Auditoría Matemática y Lotes FIFO Vivos</h1>
+  <p class="text-lg text-[#C4CBD4]">
+    Verifica que los saldos de tu Libro Maestro coinciden con el snapshot real de Binance y guarda tus lotes FIFO restantes para futuras declaraciones tras cerrar la cuenta.
+  </p>
+</section>
+
+<!-- Estado técnico SQLite WAL y Bóveda SHA-256 -->
+<section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
+    <span class="text-base font-medium text-[#C4CBD4]">Integridad SQLite WAL</span>
+    <div class="text-2xl font-bold text-[#F0F2F5]">
+      {% if estado_sqlite.ok %}OK ({{ estado_sqlite.journal_mode | upper }}){% else %}ERROR{% endif %}
+    </div>
+    <p class="text-[15px] text-[#ADB6C2]">Errores FK: {{ estado_sqlite.foreign_key_errors }}</p>
+  </div>
+
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
+    <span class="text-base font-medium text-[#C4CBD4]">Bóveda Cruda SHA-256</span>
+    <div class="text-2xl font-bold text-[#F0F2F5] tabular-nums">
+      {{ estado_boveda.verificados_ok }} / {{ estado_boveda.total_registrados }} válidos
+    </div>
+    <p class="text-[15px] text-[#ADB6C2]">Faltantes: {{ estado_boveda.faltantes | length }} · Corruptos: {{ estado_boveda.corruptos | length }}</p>
+  </div>
+
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
+    <span class="text-base font-medium text-[#C4CBD4]">Coste Base Vivo Post-Binance</span>
+    <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ coste_total_vivo }} €</div>
+    <p class="text-[15px] text-[#ADB6C2]">Lotes activos abiertos: {{ lotes_vivos | length }}</p>
+  </div>
+</section>
+
+<!-- Cuadre de saldos por activo -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-7 space-y-5">
+  <h2 class="text-2xl font-semibold text-[#F0F2F5]">Comparativa de Saldos por Activo</h2>
+  {% if cuadres %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+          <th class="py-3.5 px-4 font-semibold">Moneda</th>
+          <th class="py-3.5 px-4 font-semibold text-right">Saldo API</th>
+          <th class="py-3.5 px-4 font-semibold text-right">Neto CSV</th>
+          <th class="py-3.5 px-4 font-semibold text-right">Libro Maestro</th>
+          <th class="py-3.5 px-4 font-semibold text-right">Diferencia</th>
+          <th class="py-3.5 px-4 font-semibold">Estado</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in cuadres %}
+        <tr class="h-14 border-b border-white/10 hover:bg-[#303844]/40">
+          <td class="py-3.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ c.moneda }}</td>
+          <td class="py-3.5 px-4 text-base text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_api }}</td>
+          <td class="py-3.5 px-4 text-base text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_csv_neto }}</td>
+          <td class="py-3.5 px-4 text-base text-right text-[#F0F2F5] tabular-nums font-mono">{{ c.saldo_libro_maestro }}</td>
+          <td class="py-3.5 px-4 text-base text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.diferencia }}</td>
+          <td class="py-3.5 px-4">
+            {% if c.estado == 'CUADRADO' %}
+            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">CUADRADO</span>
+            {% elif c.estado == 'SOLO_HISTORICO' %}
+            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30">SOLO HISTÓRICO</span>
+            {% else %}
+            <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#FF9292]/15 text-[#FF9292] border border-[#FF9292]/30">DESCUADRE</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-base text-[#ADB6C2]">Aún no se ha ejecutado el cuadre de activos.</p>
+  {% endif %}
+</section>
+
+<!-- Lotes FIFO Vivos -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-7 space-y-5">
+  <h2 class="text-2xl font-semibold text-[#F0F2F5]">Inventario de Lotes FIFO Vivos (Para tu Hardware Wallet / Nuevo Exchange)</h2>
+  {% if lotes_vivos %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+          <th class="py-3.5 px-4 font-semibold">Moneda</th>
+          <th class="py-3.5 px-4 font-semibold">Fecha Adquisición UTC</th>
+          <th class="py-3.5 px-4 font-semibold text-right">Cantidad Viva</th>
+          <th class="py-3.5 px-4 font-semibold text-right">Coste Unitario EUR</th>
+          <th class="py-3.5 px-4 font-semibold">Origen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in lotes_vivos %}
+        <tr class="h-14 border-b border-white/10 hover:bg-[#303844]/40">
+          <td class="py-3.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ l.moneda }}</td>
+          <td class="py-3.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ l.fecha_adquisicion_utc.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+          <td class="py-3.5 px-4 text-base text-right text-[#7DD9A5] tabular-nums font-mono">{{ l.cantidad_disponible }}</td>
+          <td class="py-3.5 px-4 text-base text-right text-[#F0F2F5] tabular-nums font-mono">{{ l.coste_unitario_eur }} €</td>
+          <td class="py-3.5 px-4 text-[15px] text-[#C4CBD4]">{{ l.origen_tipo }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-base text-[#ADB6C2]">No hay lotes vivos registrados en cartera.</p>
+  {% endif %}
+</section>
+{% endblock %}

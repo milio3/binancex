@@ -1,0 +1,185 @@
+{% extends "layouts/base.html" %}
+{% block title %}Panel Fiscal AEAT — BinanceX{% endblock %}
+
+{% block content %}
+<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+  <div class="space-y-2 max-w-prose">
+    <h1 class="text-[32px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
+      Panel Fiscal y Custodia Binance
+    </h1>
+    <p class="text-lg text-[#C4CBD4] leading-relaxed">
+      Consolidación cronológica con método FIFO estricto para la AEAT, conciliación API + extractos CSV anuales y bóveda criptográfica SHA-256.
+    </p>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-4">
+    <form method="get" action="/" class="flex items-center gap-3">
+      <label for="anio_dashboard" class="text-base font-medium text-[#C4CBD4]">Ejercicio:</label>
+      <select
+        id="anio_dashboard"
+        name="anio"
+        onchange="this.form.submit()"
+        class="h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5] tabular-nums"
+      >
+        <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
+        {% for a in anios %}
+        <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+    </form>
+
+    <a
+      href="/api/v1/informes/descargar/xlsx{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
+      class="inline-flex items-center gap-2.5 h-12 px-6 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-base font-semibold transition-colors"
+    >
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+      </svg>
+      Descargar Excel (10 Hojas)
+    </a>
+  </div>
+</section>
+
+<!-- Tarjetas KPI Hero -->
+<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-3">
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-base font-medium text-[#C4CBD4]">Ganancia / Pérdida Neta FIFO</span>
+      <span class="px-3 py-1 rounded-full text-[15px] font-medium tabular-nums
+        {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}
+          bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30
+        {% else %}
+          bg-[#FF9292]/15 text-[#FF9292] border border-[#FF9292]/30
+        {% endif %}">
+        Base del Ahorro
+      </span>
+    </div>
+    <div class="text-4xl font-bold text-[#F0F2F5] tabular-nums font-mono">
+      {{ resumen.ganancia_patrimonial_neta_eur }} €
+    </div>
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      Transmisión: {{ resumen.valor_transmision_total_eur }} € · Coste: {{ resumen.coste_adquisicion_total_eur }} €
+    </p>
+  </div>
+
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-3">
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-base font-medium text-[#C4CBD4]">Ingresos Earn y Airdrops</span>
+      <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30">
+        Rendimientos
+      </span>
+    </div>
+    <div class="text-4xl font-bold text-[#F0F2F5] tabular-nums font-mono">
+      {{ resumen.ingresos_earn_eur + resumen.ingresos_airdrops_otros_eur }} €
+    </div>
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      Simple Earn: {{ resumen.ingresos_earn_eur }} € · Airdrops: {{ resumen.ingresos_airdrops_otros_eur }} €
+    </p>
+  </div>
+
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-3">
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-base font-medium text-[#C4CBD4]">Comisiones Pagadas</span>
+      <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
+        Fees Totales
+      </span>
+    </div>
+    <div class="text-4xl font-bold text-[#F0F2F5] tabular-nums font-mono">
+      {{ resumen.comisiones_totales_eur }} €
+    </div>
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      Reembolsos (Rebates): {{ resumen.reembolsos_fee_eur }} €
+    </p>
+  </div>
+
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-3">
+    <div class="flex items-center justify-between gap-3">
+      <span class="text-base font-medium text-[#C4CBD4]">Operaciones y Cuadre</span>
+      {% if descuadres == 0 and resumen.huecos_fifo_detectados == 0 %}
+      <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">
+        Cuadrado
+      </span>
+      {% else %}
+      <span class="px-3 py-1 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
+        Revisar ({{ descuadres + resumen.huecos_fifo_detectados }})
+      </span>
+      {% endif %}
+    </div>
+    <div class="text-4xl font-bold text-[#F0F2F5] tabular-nums font-mono">
+      {{ resumen.total_transacciones }}
+    </div>
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      Artefactos Bóveda SHA-256: {{ total_archivos_boveda }} · Huecos FIFO: {{ resumen.huecos_fifo_detectados }}
+    </p>
+  </div>
+</section>
+
+<!-- Últimas transacciones o guía de inicio rápido -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-7 space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <h2 class="text-2xl font-semibold text-[#F0F2F5]">Actividad Reciente en el Libro Maestro</h2>
+      <p class="text-[15px] text-[#ADB6C2] mt-1">Vista previa de los últimos apuntes unificados API + CSV.</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <a href="/ingesta" class="h-12 px-5 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-base font-medium text-[#F0F2F5] inline-flex items-center">
+        Cargar CSV / Sincronizar API
+      </a>
+      <a href="/transacciones" class="h-12 px-5 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-base font-medium text-[#8AB4F8] inline-flex items-center">
+        Ver Todas
+      </a>
+    </div>
+  </div>
+
+  {% if ultimas_tx %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+          <th class="py-3.5 px-4 font-semibold">Fecha (Madrid)</th>
+          <th class="py-3.5 px-4 font-semibold">Tipo</th>
+          <th class="py-3.5 px-4 font-semibold">Entrada</th>
+          <th class="py-3.5 px-4 font-semibold">Salida</th>
+          <th class="py-3.5 px-4 font-semibold">Comisión</th>
+          <th class="py-3.5 px-4 font-semibold text-right">Valor EUR</th>
+          <th class="py-3.5 px-4 font-semibold">Origen</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in ultimas_tx %}
+        <tr class="h-14 border-b border-white/10 hover:bg-[#303844]/40 transition-colors">
+          <td class="py-3.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ tx.fecha_madrid[:19].replace('T', ' ') }}</td>
+          <td class="py-3.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ tx.tipo_evento }}</td>
+          <td class="py-3.5 px-4 text-base text-[#7DD9A5] tabular-nums font-mono">
+            {% if tx.moneda_entrada %}+{{ tx.cantidad_entrada }} {{ tx.moneda_entrada }}{% else %}—{% endif %}
+          </td>
+          <td class="py-3.5 px-4 text-base text-[#FF9292] tabular-nums font-mono">
+            {% if tx.moneda_salida %}-{{ tx.cantidad_salida }} {{ tx.moneda_salida }}{% else %}—{% endif %}
+          </td>
+          <td class="py-3.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums font-mono">
+            {% if tx.moneda_comision %}{{ tx.cantidad_comision }} {{ tx.moneda_comision }}{% else %}—{% endif %}
+          </td>
+          <td class="py-3.5 px-4 text-base text-right text-[#F0F2F5] tabular-nums font-mono">
+            {% if tx.valor_eur_operacion is not none %}{{ "%.2f"|format(tx.valor_eur_operacion) }} €{% else %}Pendiente{% endif %}
+          </td>
+          <td class="py-3.5 px-4 text-[15px] text-[#C4CBD4]">{{ tx.origen_dato }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="rounded-xl bg-[#1A1D23] border border-white/10 p-8 text-center space-y-4">
+    <p class="text-lg font-medium text-[#F0F2F5]">Tu bóveda local está lista para recibir tus datos de Binance.</p>
+    <p class="text-base text-[#C4CBD4] max-w-2xl mx-auto">
+      Accede a <strong>Doble Blindaje</strong> para subir tus extractos anuales (.tar.gz / .csv) y/o sincronizar tu API Read-Only antes del cierre del 31/12/2026.
+    </p>
+    <div>
+      <a href="/ingesta" class="inline-flex items-center gap-2 h-12 px-6 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-base font-semibold">
+        Comenzar Ingesta
+      </a>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

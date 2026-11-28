@@ -1,0 +1,208 @@
+{% extends "layouts/base.html" %}
+{% block title %}Doble Blindaje (API + CSV) — BinanceX{% endblock %}
+
+{% block content %}
+<section class="space-y-2 max-w-prose">
+  <h1 class="text-[32px] font-bold tracking-tight text-[#F0F2F5]">Centro de Ingesta Doble Blindaje</h1>
+  <p class="text-lg text-[#C4CBD4]">
+    Combina tus extractos anuales de Binance Web (<em>Generar todos los extractos</em>) con la sincronización automática por API Read-Only. Todo se archiva intacto con SHA-256 antes de procesarse.
+  </p>
+</section>
+
+<div id="zona-resultado-ingesta" aria-live="polite"></div>
+
+<section class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+  <!-- Tarjeta 1: Subida de extractos CSV / TAR.GZ / ZIP -->
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-7 space-y-6">
+    <div class="space-y-2">
+      <h2 class="text-2xl font-semibold text-[#F0F2F5]">1. Subir Extractos Anuales (CSV / TAR.GZ / ZIP)</h2>
+      <p class="text-base text-[#C4CBD4]">
+        Sube directamente los archivos descargados desde <em>Billetera → Historial → Generar todos los extractos</em> (1 archivo por año natural, sin descomprimir ni abrir en Excel).
+      </p>
+    </div>
+
+    <form
+      hx-post="/api/v1/ingesta/csv"
+      hx-encoding="multipart/form-data"
+      hx-target="#zona-resultado-ingesta"
+      hx-swap="innerHTML"
+      hx-indicator="#indicador-csv"
+      class="space-y-5"
+    >
+      <div class="space-y-2">
+        <label for="archivos_csv" class="block text-base font-semibold text-[#F0F2F5]">
+          Seleccionar uno o varios archivos
+        </label>
+        <input
+          id="archivos_csv"
+          name="archivos"
+          type="file"
+          multiple
+          accept=".csv,.zip,.tar.gz,.tgz"
+          required
+          class="w-full p-3 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5] file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-[#282F38] file:text-[#F0F2F5] file:font-semibold hover:file:bg-[#303844]"
+        />
+        <p class="text-[15px] text-[#ADB6C2]">
+          Admite archivos individuales o múltiples años simultáneamente.
+        </p>
+      </div>
+
+      <button
+        type="submit"
+        class="inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-base font-semibold cursor-pointer"
+      >
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+        </svg>
+        Archivar en Bóveda e Importar
+      </button>
+      <span id="indicador-csv" class="htmx-indicator ml-3 text-base text-[#8AB4F8]">Procesando archivos...</span>
+    </form>
+  </div>
+
+  <!-- Tarjeta 2: Sincronización API Read-Only -->
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-7 space-y-6">
+    <div class="flex items-start justify-between gap-4">
+      <div class="space-y-2">
+        <h2 class="text-2xl font-semibold text-[#F0F2F5]">2. Sincronización API Read-Only</h2>
+        <p class="text-base text-[#C4CBD4]">
+          Extrae <code>orderId</code>, <code>tradeId</code>, <code>txId</code> blockchain, redes y saldos actuales para enriquecer los CSV.
+        </p>
+      </div>
+      {% if api_configurada %}
+      <span class="px-3.5 py-1.5 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">
+        API Lista
+      </span>
+      {% else %}
+      <span class="px-3.5 py-1.5 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
+        Sin Claves en .env
+      </span>
+      {% endif %}
+    </div>
+
+    <form
+      hx-post="/api/v1/ingesta/sincronizar"
+      hx-target="#estado-sync-panel"
+      hx-swap="innerHTML"
+      class="space-y-5"
+    >
+      <div class="space-y-2">
+        <label for="fecha_inicio" class="block text-base font-semibold text-[#F0F2F5]">
+          Fecha de inicio histórico (UTC)
+        </label>
+        <input
+          id="fecha_inicio"
+          name="fecha_inicio"
+          type="date"
+          value="{{ fecha_inicio_defecto }}"
+          class="w-full h-12 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5] tabular-nums"
+        />
+      </div>
+
+      <div class="flex flex-wrap gap-6 text-base text-[#C4CBD4]">
+        <label class="inline-flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" name="incluir_spot" value="true" checked class="w-5 h-5 accent-[#8AB4F8]" />
+          Spot Trades (fromId=0)
+        </label>
+        <label class="inline-flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" name="incluir_earn" value="true" checked class="w-5 h-5 accent-[#8AB4F8]" />
+          Simple Earn
+        </label>
+        <label class="inline-flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" name="incluir_fiat" value="true" checked class="w-5 h-5 accent-[#8AB4F8]" />
+          Fiat SEPA / Tarjeta
+        </label>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-4">
+        <button
+          type="submit"
+          class="inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/15 text-[#F0F2F5] text-base font-semibold cursor-pointer"
+        >
+          Sincronizar API Binance
+        </button>
+
+        <button
+          type="button"
+          hx-get="/api/v1/ingesta/estado"
+          hx-target="#estado-sync-panel"
+          hx-swap="innerHTML"
+          class="inline-flex items-center justify-center h-12 px-5 rounded-lg bg-[#1A1D23] hover:bg-[#282F38] border border-white/10 text-base text-[#C4CBD4] cursor-pointer"
+        >
+          Actualizar Estado
+        </button>
+      </div>
+    </form>
+
+    <div
+      id="estado-sync-panel"
+      hx-get="/api/v1/ingesta/estado"
+      hx-trigger="load, every 8s"
+      hx-swap="innerHTML"
+    ></div>
+  </div>
+</section>
+
+<!-- Paso 3: Motor de Reconciliación, Valoración EUR y FIFO AEAT -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-7 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+  <div class="space-y-2 max-w-2xl">
+    <h2 class="text-2xl font-semibold text-[#F0F2F5]">3. Consolidar Libro Maestro y Calcular FIFO AEAT</h2>
+    <p class="text-base text-[#C4CBD4]">
+      Ejecuta la reconciliación sin duplicados, descarga cotizaciones históricas EUR (con caché SQLite) y recalcula tus colas FIFO lote a lote.
+    </p>
+  </div>
+
+  <form
+    hx-post="/api/v1/proceso/recalcular"
+    hx-target="#zona-resultado-ingesta"
+    hx-swap="innerHTML"
+    hx-indicator="#indicador-recalculo"
+    class="flex flex-wrap items-center gap-4"
+  >
+    <label class="inline-flex items-center gap-2.5 text-base text-[#C4CBD4] cursor-pointer">
+      <input type="checkbox" name="sin_red" value="true" class="w-5 h-5 accent-[#8AB4F8]" />
+      Modo Offline (solo caché local)
+    </label>
+    <button
+      type="submit"
+      class="inline-flex items-center justify-center gap-2.5 h-12 px-6 rounded-lg bg-[#7DD9A5] hover:bg-[#95E4B7] text-[#171A1F] text-base font-semibold cursor-pointer"
+    >
+      Recalcular Libro Maestro y FIFO
+    </button>
+    <span id="indicador-recalculo" class="htmx-indicator text-base text-[#7DD9A5]">Calculando FIFO y EUR...</span>
+  </form>
+</section>
+
+<!-- Inventario de archivos custodiados en Bóveda SHA-256 -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-7 space-y-5">
+  <h2 class="text-2xl font-semibold text-[#F0F2F5]">Artefactos Custodiados en la Bóveda (SHA-256)</h2>
+  {% if archivos %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+          <th class="py-3.5 px-4 font-semibold">Origen</th>
+          <th class="py-3.5 px-4 font-semibold">Archivo</th>
+          <th class="py-3.5 px-4 font-semibold">Registros</th>
+          <th class="py-3.5 px-4 font-semibold">Huella SHA-256</th>
+          <th class="py-3.5 px-4 font-semibold">Archivado (Madrid)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for arq in archivos %}
+        <tr class="h-14 border-b border-white/10 hover:bg-[#303844]/40">
+          <td class="py-3.5 px-4 text-[15px] font-semibold text-[#8AB4F8]">{{ arq.tipo_origen }}</td>
+          <td class="py-3.5 px-4 text-base text-[#F0F2F5]">{{ arq.nombre_archivo }}</td>
+          <td class="py-3.5 px-4 text-base text-[#C4CBD4] tabular-nums">{{ arq.registros_detectados }}</td>
+          <td class="py-3.5 px-4 text-[15px] text-[#ADB6C2] font-mono">{{ arq.sha256[:16] }}...</td>
+          <td class="py-3.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ arq.creado_en_madrid[:19].replace('T', ' ') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="text-base text-[#ADB6C2]">Todavía no se ha archivado ningún fichero en la bóveda local.</p>
+  {% endif %}
+</section>
+{% endblock %}
