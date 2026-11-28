@@ -44,6 +44,19 @@
         <option value="USD" {% if divisa_seleccionada == 'USD' %}selected{% endif %}>Dólares (USD $)</option>
       </select>
     </div>
+
+    <button
+      type="button"
+      hx-post="/api/v1/informes/actualizar-cierres"
+      hx-include="#filtros-balance"
+      hx-target="#panel-balance"
+      hx-swap="outerHTML"
+      hx-indicator="#spinner-cierres"
+      class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/15 text-[15px] font-medium text-[#8AB4F8] inline-flex items-center gap-2 cursor-pointer"
+    >
+      <span>Actualizar Precios de Cierre</span>
+      <span id="spinner-cierres" class="htmx-indicator text-[#ADB6C2]">Cargando...</span>
+    </button>
   </form>
 </section>
 

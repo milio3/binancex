@@ -188,7 +188,11 @@ class CotizadorEur:
         cfg = obtener_configuracion()
         try:
             self.consultas_red += 1
-            with httpx.Client(timeout=cfg.HTTP_TIMEOUT_SECONDS, transport=self._bce_transport) as http:
+            with httpx.Client(
+                timeout=cfg.HTTP_TIMEOUT_SECONDS,
+                transport=self._bce_transport,
+                follow_redirects=True,
+            ) as http:
                 resp = http.get(
                     f"https://api.frankfurter.app/{fecha_str}",
                     params={"from": "USD", "to": "EUR"},
@@ -593,4 +597,239 @@ def valorar_transacciones_eur(
         "total_evaluadas": len(transacciones),
         "valoradas_eur": valoradas,
         "sin_cotizacion": sin_cotizacion,
+    }
+
+
+def _iterar_meses_rango(ym_inicio: str, ym_fin: str) -> list[str]:
+    """Genera todos los meses YYYY-MM entre ym_inicio y ym_fin inclusive."""
+    y, m = int(ym_inicio[:4]), int(ym_inicio[5:7])
+    yf, mf = int(ym_fin[:4]), int(ym_fin[5:7])
+    meses: list[str] = []
+    while (y, m) <= (yf, mf):
+        meses.append(f"{y:04d}-{m:02d}")
+        m += 1
+        if m > 12:
+            m = 1
+            y += 1
+    return meses
+
+
+def sincronizar_cierres_mensuales_eur(
+    db: Session,
+    cliente_binance: ClienteBinance | None = None,
+    permitir_red: bool = True,
+    bce_transport: httpx.BaseTransport | None = None,
+) -> dict[str, int]:
+    """Descarga y cachea en bloque (velas 1M + BCE) los precios de cierre de cada mes para activos en cartera."""
+    from app.core.config import ahora_madrid
+
+    txs = list(
+        db.scalars(
+            select(TransaccionUnificada).order_by(
+                TransaccionUnificada.fecha_utc.asc(),
+                TransaccionUnificada.id.asc(),
+            )
+        ).all()
+    )
+    if not txs:
+        return {"meses": 0, "activos": 0, "cierres_guardados": 0, "tx_revaloradas": 0}
+
+    ym_inicio = txs[0].fecha_madrid[:7]
+    ym_hoy = ahora_madrid().strftime("%Y-%m")
+    ym_fin = max(txs[-1].fecha_madrid[:7], ym_hoy)
+    todos_meses = _iterar_meses_rango(ym_inicio, ym_fin)
+
+    txs_por_mes: dict[str, list[TransaccionUnificada]] = defaultdict(list)
+    for tx in txs:
+        if tx.tipo_evento != "MOVIMIENTO_INTERNO":
+            txs_por_mes[tx.fecha_madrid[:7]].append(tx)
+
+    saldos: dict[str, Decimal] = defaultdict(Decimal)
+    meses_por_moneda: dict[str, set[str]] = defaultdict(set)
+    for ym in todos_meses:
+        for tx in txs_por_mes.get(ym, []):
+            if tx.moneda_entrada and tx.cantidad_entrada:
+                saldos[tx.moneda_entrada] += tx.cantidad_entrada
+            if tx.moneda_salida and tx.cantidad_salida:
+                saldos[tx.moneda_salida] -= tx.cantidad_salida
+            if tx.moneda_comision and tx.cantidad_comision:
+                saldos[tx.moneda_comision] -= tx.cantidad_comision
+        for mon, cant in saldos.items():
+            if cant > Decimal("0") and mon != "EUR":
+                meses_por_moneda[mon.upper()].add(ym)
+
+    if not meses_por_moneda:
+        return {"meses": len(todos_meses), "activos": 0, "cierres_guardados": 0, "tx_revaloradas": 0}
+
+    cotizador = CotizadorEur(
+        db=db,
+        cliente_binance=cliente_binance or (ClienteBinance() if permitir_red else None),
+        permitir_red=permitir_red,
+        bce_transport=bce_transport,
+    )
+
+    # 1. Cierres mensuales USD -> EUR (BCE Frankfurter en una petición)
+    usd_eur_mes: dict[str, Decimal] = {}
+    for ym in todos_meses:
+        clave = f"{ym}-CIERRE"
+        if ("USDT", clave) in cotizador._cache_memoria:
+            usd_eur_mes[ym] = cotizador._cache_memoria[("USDT", clave)][0]
+
+    faltan_usd_mes = [ym for ym in todos_meses if ym not in usd_eur_mes]
+    if faltan_usd_mes and (permitir_red or bce_transport is not None):
+        cfg = obtener_configuracion()
+        f_ini = f"{ym_inicio}-01"
+        f_fin = datetime.now(UTC).strftime("%Y-%m-%d")
+        try:
+            with httpx.Client(
+                timeout=max(cfg.HTTP_TIMEOUT_SECONDS, 20.0),
+                transport=bce_transport,
+                follow_redirects=True,
+            ) as http:
+                resp = http.get(
+                    f"https://api.frankfurter.app/{f_ini}..{f_fin}",
+                    params={"from": "USD", "to": "EUR"},
+                )
+                if resp.status_code == 200:
+                    rates = resp.json().get("rates", {})
+                    for fecha_str in sorted(rates.keys()):
+                        tasa = rates[fecha_str].get("EUR")
+                        if tasa is not None:
+                            ym_r = fecha_str[:7]
+                            usd_eur_mes[ym_r] = Decimal(str(tasa))
+        except (httpx.HTTPError, ValueError, InvalidOperation):
+            pass
+
+        ultimo_usd = Decimal("0.92")
+        for ym in todos_meses:
+            if ym in usd_eur_mes:
+                ultimo_usd = usd_eur_mes[ym]
+            else:
+                usd_eur_mes[ym] = ultimo_usd
+            cotizador.guardar_en_cache(
+                "USDT",
+                datetime(int(ym[:4]), int(ym[5:7]), 1, tzinfo=UTC),
+                usd_eur_mes[ym],
+                "BCE_1M_CIERRE",
+                clave_tiempo=f"{ym}-CIERRE",
+            )
+
+    # 2. Velas 1M de Binance para todas las monedas activas (BTC primero para triangular)
+    cotizador.cargar_catalogo_simbolos()
+    start_ms = int(datetime(int(ym_inicio[:4]), int(ym_inicio[5:7]), 1, tzinfo=UTC).timestamp() * 1000)
+    end_ms = int(datetime.now(UTC).timestamp() * 1000)
+
+    def _descargar_1m(simbolo: str) -> dict[str, Decimal]:
+        if not permitir_red or cotizador.cliente is None or not cotizador.simbolo_disponible(simbolo):
+            return {}
+        try:
+            velas = cotizador.cliente.obtener_klines(
+                simbolo=simbolo,
+                intervalo="1M",
+                start_time_ms=start_ms,
+                end_time_ms=end_ms,
+                limit=1000,
+            )
+        except ErrorApiBinance as exc:
+            if exc.codigo_binance == -1121:
+                cotizador._simbolos_invalidos.add(simbolo.upper())
+            return {}
+        res: dict[str, Decimal] = {}
+        for v in velas:
+            dt_v = datetime.fromtimestamp(int(v[0]) / 1000, tz=UTC)
+            ym_v = dt_v.strftime("%Y-%m")
+            cierre = Decimal(str(v[4]))
+            if cierre > 0:
+                res[ym_v] = cierre
+        return res
+
+    # Asegurar cierres BTC primero
+    btc_eur_mes: dict[str, Decimal] = {}
+    for ym in todos_meses:
+        if ("BTC", f"{ym}-CIERRE") in cotizador._cache_memoria:
+            btc_eur_mes[ym] = cotizador._cache_memoria[("BTC", f"{ym}-CIERRE")][0]
+    if len(btc_eur_mes) < len(todos_meses) and permitir_red:
+        btc_eur_dir = _descargar_1m("BTCEUR")
+        btc_usdt_dir = _descargar_1m("BTCUSDT")
+        for ym in todos_meses:
+            if ym in btc_eur_mes:
+                continue
+            if ym in btc_eur_dir:
+                btc_eur_mes[ym] = btc_eur_dir[ym]
+            elif ym in btc_usdt_dir and ym in usd_eur_mes:
+                btc_eur_mes[ym] = btc_usdt_dir[ym] * usd_eur_mes[ym]
+
+    orden_monedas = sorted(meses_por_moneda.keys(), key=lambda m: (0 if m == "BTC" else 1, m))
+    for mon in orden_monedas:
+        meses_obj = meses_por_moneda[mon]
+        faltantes = sorted(ym for ym in meses_obj if (mon, f"{ym}-CIERRE") not in cotizador._cache_memoria)
+        if not faltantes:
+            continue
+
+        if mon in STABLECOINS_USD:
+            for ym in faltantes:
+                if ym in usd_eur_mes:
+                    cotizador.guardar_en_cache(
+                        mon,
+                        datetime(int(ym[:4]), int(ym[5:7]), 1, tzinfo=UTC),
+                        usd_eur_mes[ym],
+                        "BCE_1M_CIERRE",
+                        clave_tiempo=f"{ym}-CIERRE",
+                    )
+            continue
+
+        c_eur = _descargar_1m(f"{mon}EUR") if permitir_red else {}
+        aun_faltan = [ym for ym in faltantes if ym not in c_eur]
+        c_usdt = _descargar_1m(f"{mon}USDT") if (permitir_red and aun_faltan) else {}
+        aun_faltan_btc = [ym for ym in aun_faltan if ym not in c_usdt]
+        c_btc = _descargar_1m(f"{mon}BTC") if (permitir_red and aun_faltan_btc and mon != "BTC") else {}
+
+        for ym in faltantes:
+            precio_final: Decimal | None = None
+            fuente_final = "BINANCE_1M_CIERRE"
+            if ym in c_eur:
+                precio_final = c_eur[ym]
+            elif ym in c_usdt and ym in usd_eur_mes:
+                precio_final = c_usdt[ym] * usd_eur_mes[ym]
+            elif ym in c_btc and ym in btc_eur_mes:
+                precio_final = c_btc[ym] * btc_eur_mes[ym]
+
+            if precio_final is not None and precio_final > 0:
+                cotizador.guardar_en_cache(
+                    mon,
+                    datetime(int(ym[:4]), int(ym[5:7]), 1, tzinfo=UTC),
+                    precio_final,
+                    fuente_final,
+                    clave_tiempo=f"{ym}-CIERRE",
+                )
+
+    # 3. Revalorar transacciones que hubieran quedado con SIN_COTIZACION (ej. pre-2020 por redirect BCE)
+    tx_revaloradas = 0
+    if permitir_red:
+        sin_cot = [tx for tx in txs if tx.valor_eur_operacion is None and tx.tipo_evento != "MOVIMIENTO_INTERNO"]
+        for tx in sin_cot:
+            res = "1h" if tx.tipo_evento in TIPOS_PRECIO_HORARIO else "1m"
+            val_op: Decimal | None = None
+            fuente_op = "SIN_COTIZACION"
+            if tx.moneda_entrada and tx.cantidad_entrada and tx.cantidad_entrada > 0:
+                p, f = cotizador.obtener_precio_eur(tx.moneda_entrada, tx.fecha_utc, resolucion=res)
+                if p is not None:
+                    val_op = tx.cantidad_entrada * p
+                    fuente_op = f
+            if val_op is None and tx.moneda_salida and tx.cantidad_salida and tx.cantidad_salida > 0:
+                p, f = cotizador.obtener_precio_eur(tx.moneda_salida, tx.fecha_utc, resolucion=res)
+                if p is not None:
+                    val_op = tx.cantidad_salida * p
+                    fuente_op = f
+            if val_op is not None:
+                tx.valor_eur_operacion = val_op.quantize(Decimal("0.00000001"))
+                tx.fuente_cotizacion_eur = fuente_op
+                tx_revaloradas += 1
+
+    db.commit()
+    return {
+        "meses": len(todos_meses),
+        "activos": len(meses_por_moneda),
+        "cierres_guardados": cotizador._nuevos_cache,
+        "tx_revaloradas": tx_revaloradas,
     }

@@ -338,5 +338,56 @@ def test_pestana_balance_mensual_eur_y_usd(entorno_aislado: dict[str, object]) -
 
     resp_usd = client.get("/api/v1/informes/balance-mensual?anio=2025&divisa=USD")
     assert resp_usd.status_code == 200
-    assert "Balance Acumulado al Cierre (USD)" in resp_usd.text
+    assert "Valor Total Cuenta al Cierre (USD)" in resp_usd.text
     assert "$" in resp_usd.text
+
+    # Verificar valoración mark-to-market al precio de cierre de cada mes
+    from datetime import UTC, datetime
+    from decimal import Decimal
+    from app.models.fiscal import CotizacionHistoricaEur
+
+    SessionLocal = entorno_aislado["session_factory"]
+    with SessionLocal() as db:
+        db.add(
+            CotizacionHistoricaEur(
+                moneda="ETH",
+                minuto_utc="2025-03-CIERRE",
+                precio_eur=Decimal("2000"),
+                fuente="BINANCE_1M_CIERRE",
+            )
+        )
+        db.add(
+            CotizacionHistoricaEur(
+                moneda="ETH",
+                minuto_utc="2025-04-CIERRE",
+                precio_eur=Decimal("2500"),
+                fuente="BINANCE_1M_CIERRE",
+            )
+        )
+        db.commit()
+
+    csv_eth = (
+        "User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        "1,2025-03-15 10:00:00,Spot,Deposit,ETH,2,Test\n"
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("eth_2025.csv", csv_eth, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+
+    resp_mtm = client.get("/api/v1/informes/balance-mensual?anio=2025&divisa=EUR")
+    assert resp_mtm.status_code == 200
+    assert "5000.00 €" in resp_mtm.text
+    assert "5800.00 €" in resp_mtm.text
+    assert "ETH (5000.00 €)" in resp_mtm.text
+
+    resp_upd = client.post(
+        "/api/v1/informes/actualizar-cierres",
+        data={"anio": "2025", "divisa": "EUR", "sin_red": "true"},
+    )
+    assert resp_upd.status_code == 200
+    assert "5800.00 €" in resp_upd.text

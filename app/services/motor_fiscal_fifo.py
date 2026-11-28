@@ -788,37 +788,14 @@ def obtener_balance_mensual(
     anio: int | None = None,
     divisa: str = "EUR",
 ) -> dict[str, Any]:
-    """Calcula entradas, salidas, incremento neto y balance acumulado por año y mes en EUR o USD."""
+    """Calcula valor real de la cuenta al cierre de cada mes (mark-to-market), entradas y salidas."""
+    from bisect import bisect_right
+
+    from app.core.config import ahora_madrid
+    from app.services.cotizador_eur import STABLECOINS_USD, _iterar_meses_rango
+
     div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
     simbolo = "$" if div == "USD" else "€"
-
-    # Tipo de cambio mensual EUR por 1 USD basado en cotizaciones históricas de USDT
-    tc_mes_suma: dict[str, Decimal] = defaultdict(Decimal)
-    tc_mes_cnt: dict[str, int] = defaultdict(int)
-    if div == "USD":
-        for cot in db.scalars(
-            select(CotizacionHistoricaEur).where(CotizacionHistoricaEur.moneda == "USDT")
-        ).all():
-            if cot.precio_eur and cot.precio_eur > 0:
-                ym = cot.minuto_utc[:7]
-                tc_mes_suma[ym] += cot.precio_eur
-                tc_mes_cnt[ym] += 1
-
-    tc_global_usd = Decimal("0.92")
-    if tc_mes_cnt:
-        suma_total = sum(tc_mes_suma.values(), Decimal("0"))
-        cnt_total = sum(tc_mes_cnt.values())
-        if cnt_total > 0 and suma_total > 0:
-            tc_global_usd = suma_total / Decimal(cnt_total)
-
-    def _factor_divisa(ym: str) -> Decimal:
-        if div == "EUR":
-            return Decimal("1")
-        if tc_mes_cnt.get(ym, 0) > 0:
-            precio_usd_eur = tc_mes_suma[ym] / Decimal(tc_mes_cnt[ym])
-            if precio_usd_eur > 0:
-                return Decimal("1") / precio_usd_eur
-        return Decimal("1") / tc_global_usd
 
     txs = list(
         db.scalars(
@@ -829,7 +806,92 @@ def obtener_balance_mensual(
         ).all()
     )
 
-    cubos_mes: dict[str, dict[str, Any]] = {}
+    if not txs:
+        return {
+            "divisa": div,
+            "simbolo": simbolo,
+            "tiene_cierres_mensuales": False,
+            "kpis": {
+                "balance_cierre": Decimal("0.00"),
+                "total_entradas": Decimal("0.00"),
+                "total_salidas": Decimal("0.00"),
+                "incremento_periodo": Decimal("0.00"),
+                "total_operaciones": 0,
+                "total_meses": 0,
+            },
+            "datos_grafica": [],
+            "resumen_anual": [],
+            "detalle_mensual": [],
+        }
+
+    # Cargar tabla de precios por (moneda, YYYY-MM) desde cotizaciones_historicas_eur
+    precios_cierre: dict[tuple[str, str], Decimal] = {}
+    ultimo_precio_mes: dict[tuple[str, str], tuple[str, Decimal]] = {}
+    tiene_cierres_1m = False
+
+    for cot in db.scalars(select(CotizacionHistoricaEur)).all():
+        if not cot.precio_eur or cot.precio_eur <= 0:
+            continue
+        mon = cot.moneda.upper()
+        ym = cot.minuto_utc[:7]
+        if cot.minuto_utc.endswith("-CIERRE"):
+            precios_cierre[(mon, ym)] = cot.precio_eur
+            if cot.fuente == "BINANCE_1M_CIERRE":
+                tiene_cierres_1m = True
+        else:
+            prev = ultimo_precio_mes.get((mon, ym))
+            if prev is None or cot.minuto_utc > prev[0]:
+                ultimo_precio_mes[(mon, ym)] = (cot.minuto_utc, cot.precio_eur)
+
+    for (mon, ym), (_, precio) in ultimo_precio_mes.items():
+        if (mon, ym) not in precios_cierre:
+            precios_cierre[(mon, ym)] = precio
+
+    # Índice ordenado por moneda para fallback al mes anterior/más cercano
+    indice_precios: dict[str, tuple[list[str], list[Decimal]]] = {}
+    por_mon: dict[str, list[tuple[str, Decimal]]] = defaultdict(list)
+    for (mon, ym), p in precios_cierre.items():
+        por_mon[mon].append((ym, p))
+    for mon, pares in por_mon.items():
+        pares.sort(key=lambda x: x[0])
+        indice_precios[mon] = ([x[0] for x in pares], [x[1] for x in pares])
+
+    def _precio_mes_eur(moneda: str, ym: str) -> Decimal | None:
+        m = moneda.upper()
+        if m == "EUR":
+            return Decimal("1")
+        if (m, ym) in precios_cierre:
+            return precios_cierre[(m, ym)]
+        if m in STABLECOINS_USD:
+            if ("USDT", ym) in precios_cierre:
+                return precios_cierre[("USDT", ym)]
+            m = "USDT"
+        if m in indice_precios:
+            yms, vals = indice_precios[m]
+            idx = bisect_right(yms, ym) - 1
+            if idx >= 0:
+                return vals[idx]
+            return vals[0]
+        if moneda.upper() in STABLECOINS_USD:
+            return Decimal("0.92")
+        return None
+
+    def _factor_divisa(ym: str) -> Decimal:
+        if div == "EUR":
+            return Decimal("1")
+        p_usd = _precio_mes_eur("USDT", ym) or Decimal("0.92")
+        return (Decimal("1") / p_usd) if p_usd > 0 else Decimal("1")
+
+    ym_inicio = txs[0].fecha_madrid[:7]
+    ym_hoy = ahora_madrid().strftime("%Y-%m")
+    ym_fin = max(txs[-1].fecha_madrid[:7], ym_hoy)
+    todos_meses = _iterar_meses_rango(ym_inicio, ym_fin)
+
+    txs_por_mes: dict[str, list[TransaccionUnificada]] = defaultdict(list)
+    for tx in txs:
+        if tx.tipo_evento != "MOVIMIENTO_INTERNO":
+            txs_por_mes[tx.fecha_madrid[:7]].append(tx)
+
     tipos_solo_entrada = {
         "DEPOSITO_FIAT",
         "DEPOSITO_CRIPTO",
@@ -840,74 +902,116 @@ def obtener_balance_mensual(
     tipos_solo_salida = {"RETIRO_FIAT", "RETIRO_CRIPTO"}
     tipos_intercambio = {"COMPRA", "VENTA", "PERMUTA", "CONVERSION_POLVO"}
 
-    for tx in txs:
-        if tx.tipo_evento == "MOVIMIENTO_INTERNO":
-            continue
-        ym = tx.fecha_madrid[:7]
-        anio_tx = tx.anio_fiscal
-        mes_num = int(ym[5:7]) if len(ym) >= 7 and ym[5:7].isdigit() else tx.fecha_utc.month
-        if ym not in cubos_mes:
-            cubos_mes[ym] = {
-                "clave_mes": ym,
-                "anio": anio_tx,
-                "mes_num": mes_num,
-                "mes_nombre": _MESES_LARGOS[mes_num - 1],
-                "num_ops": 0,
-                "entradas_eur": Decimal("0"),
-                "salidas_eur": Decimal("0"),
-            }
-        cubo = cubos_mes[ym]
-        cubo["num_ops"] += 1
-        val_op = tx.valor_eur_operacion or Decimal("0")
-        val_fee = tx.valor_eur_comision or Decimal("0")
-
-        if tx.tipo_evento in tipos_solo_entrada:
-            cubo["entradas_eur"] += val_op
-            cubo["salidas_eur"] += val_fee
-        elif tx.tipo_evento in tipos_solo_salida:
-            cubo["salidas_eur"] += val_op + val_fee
-        elif tx.tipo_evento in tipos_intercambio:
-            cubo["entradas_eur"] += val_op
-            cubo["salidas_eur"] += val_op + val_fee
-        else:
-            if tx.moneda_entrada and not tx.moneda_salida:
-                cubo["entradas_eur"] += val_op
-                cubo["salidas_eur"] += val_fee
-            elif tx.moneda_salida and not tx.moneda_entrada:
-                cubo["salidas_eur"] += val_op + val_fee
-            else:
-                cubo["entradas_eur"] += val_op
-                cubo["salidas_eur"] += val_op + val_fee
-
-    # Calcular balance acumulado cronológico completo para no perder el saldo previo al filtrar por año
+    saldos: dict[str, Decimal] = defaultdict(Decimal)
     serie_completa: list[dict[str, Any]] = []
-    acumulado_div = Decimal("0")
-    for ym in sorted(cubos_mes.keys()):
-        c = cubos_mes[ym]
+    valor_previo = Decimal("0.00")
+
+    for ym in todos_meses:
+        anio_mes = int(ym[:4])
+        mes_num = int(ym[5:7])
         fac = _factor_divisa(ym)
-        ent = _q2(c["entradas_eur"] * fac)
-        sal = _q2(c["salidas_eur"] * fac)
-        inc = _q2(ent - sal)
-        acumulado_div = _q2(acumulado_div + inc)
+        entradas_eur = Decimal("0")
+        salidas_eur = Decimal("0")
+        ops_mes = txs_por_mes.get(ym, [])
+
+        for tx in ops_mes:
+            if tx.moneda_entrada and tx.cantidad_entrada:
+                saldos[tx.moneda_entrada] += tx.cantidad_entrada
+            if tx.moneda_salida and tx.cantidad_salida:
+                saldos[tx.moneda_salida] -= tx.cantidad_salida
+            if tx.moneda_comision and tx.cantidad_comision:
+                saldos[tx.moneda_comision] -= tx.cantidad_comision
+
+            val_op = tx.valor_eur_operacion
+            if val_op is None:
+                if tx.moneda_entrada and tx.cantidad_entrada:
+                    p_e = _precio_mes_eur(tx.moneda_entrada, ym)
+                    if p_e is not None:
+                        val_op = tx.cantidad_entrada * p_e
+                elif tx.moneda_salida and tx.cantidad_salida:
+                    p_s = _precio_mes_eur(tx.moneda_salida, ym)
+                    if p_s is not None:
+                        val_op = tx.cantidad_salida * p_s
+            val_op = val_op or Decimal("0")
+            val_fee = tx.valor_eur_comision or Decimal("0")
+
+            if tx.tipo_evento in tipos_solo_entrada:
+                entradas_eur += val_op
+                salidas_eur += val_fee
+            elif tx.tipo_evento in tipos_solo_salida:
+                salidas_eur += val_op + val_fee
+            elif tx.tipo_evento in tipos_intercambio:
+                entradas_eur += val_op
+                salidas_eur += val_op + val_fee
+            elif tx.moneda_entrada and not tx.moneda_salida:
+                entradas_eur += val_op
+                salidas_eur += val_fee
+            elif tx.moneda_salida and not tx.moneda_entrada:
+                salidas_eur += val_op + val_fee
+            else:
+                entradas_eur += val_op
+                salidas_eur += val_op + val_fee
+
+        # Valoración mark-to-market al cierre de mes de todos los activos con saldo positivo
+        valor_cierre_eur = Decimal("0")
+        desglose_activos: list[tuple[str, Decimal, Decimal]] = []
+        activos_sin_precio = 0
+        for mon, cant in saldos.items():
+            if cant <= Decimal("0.00000001"):
+                continue
+            p_mes = _precio_mes_eur(mon, ym)
+            if p_mes is None:
+                activos_sin_precio += 1
+                continue
+            val_mon_eur = cant * p_mes
+            valor_cierre_eur += val_mon_eur
+            if val_mon_eur >= Decimal("0.01"):
+                desglose_activos.append((mon, cant, _q2(val_mon_eur * fac)))
+
+        desglose_activos.sort(key=lambda x: -float(x[2]))
+        composicion_txt = " · ".join(
+            f"{mon} ({val} {simbolo})" for mon, _, val in desglose_activos[:3]
+        ) or "Sin activos valorados"
+
+        ent_div = _q2(entradas_eur * fac)
+        sal_div = _q2(salidas_eur * fac)
+        bal_div = _q2(valor_cierre_eur * fac)
+        var_div = _q2(bal_div - valor_previo)
+        valor_previo = bal_div
+
         serie_completa.append(
             {
                 "clave_mes": ym,
-                "anio": c["anio"],
-                "mes_num": c["mes_num"],
-                "mes_nombre": c["mes_nombre"],
-                "etiqueta": f"{MESES_CORTOS[c['mes_num'] - 1]} {str(c['anio'])[2:]}",
-                "num_ops": c["num_ops"],
-                "entradas": ent,
-                "salidas": sal,
-                "incremento": inc,
-                "balance_acumulado": acumulado_div,
+                "anio": anio_mes,
+                "mes_num": mes_num,
+                "mes_nombre": _MESES_LARGOS[mes_num - 1],
+                "etiqueta": f"{MESES_CORTOS[mes_num - 1]} {str(anio_mes)[2:]}",
+                "num_ops": len(ops_mes),
+                "entradas": ent_div,
+                "salidas": sal_div,
+                "incremento": var_div,
+                "balance_acumulado": bal_div,
+                "activos_positivos": len(desglose_activos),
+                "activos_sin_precio": activos_sin_precio,
+                "composicion": composicion_txt,
             }
         )
 
     serie_filtrada = [m for m in serie_completa if anio is None or m["anio"] == anio]
 
-    # Resumen por año (sobre la serie completa o filtrada)
+    # Resumen por año
     anios_agg: dict[int, dict[str, Any]] = {}
+    balance_anio_anterior = Decimal("0.00")
+    balances_cierre_anio: dict[int, Decimal] = {}
+    for m in serie_completa:
+        balances_cierre_anio[m["anio"]] = m["balance_acumulado"]
+
+    anios_orden = sorted(balances_cierre_anio.keys())
+    prev_anio_bal: dict[int, Decimal] = {}
+    for a in anios_orden:
+        prev_anio_bal[a] = balance_anio_anterior
+        balance_anio_anterior = balances_cierre_anio[a]
+
     for m in serie_filtrada:
         a = m["anio"]
         if a not in anios_agg:
@@ -916,15 +1020,15 @@ def obtener_balance_mensual(
                 "num_ops": 0,
                 "entradas": Decimal("0"),
                 "salidas": Decimal("0"),
-                "incremento": Decimal("0"),
                 "balance_cierre": Decimal("0"),
+                "composicion": "",
             }
         ag = anios_agg[a]
         ag["num_ops"] += m["num_ops"]
         ag["entradas"] += m["entradas"]
         ag["salidas"] += m["salidas"]
-        ag["incremento"] += m["incremento"]
         ag["balance_cierre"] = m["balance_acumulado"]
+        ag["composicion"] = m["composicion"]
 
     resumen_anual = [
         {
@@ -932,40 +1036,60 @@ def obtener_balance_mensual(
             "num_ops": ag["num_ops"],
             "entradas": _q2(ag["entradas"]),
             "salidas": _q2(ag["salidas"]),
-            "incremento": _q2(ag["incremento"]),
+            "incremento": _q2(ag["balance_cierre"] - prev_anio_bal.get(ag["anio"], Decimal("0.00"))),
             "balance_cierre": _q2(ag["balance_cierre"]),
+            "composicion": ag["composicion"],
         }
         for ag in sorted(anios_agg.values(), key=lambda x: x["anio"], reverse=True)
     ]
 
-    # Alturas relativas para la gráfica (anual si histórico, mensual si hay año seleccionado o <= 18 meses)
-    datos_grafica = serie_filtrada if (anio is not None or len(serie_filtrada) <= 18) else [
-        {
-            "etiqueta": str(ag["anio"]),
-            "entradas": ag["entradas"],
-            "salidas": ag["salidas"],
-            "incremento": ag["incremento"],
-            "balance_acumulado": ag["balance_cierre"],
-        }
-        for ag in sorted(anios_agg.values(), key=lambda x: x["anio"])
-    ]
+    # Gráfica: mensual si hay año seleccionado o <= 18 meses; anual si es histórico largo
+    datos_grafica = (
+        [
+            {
+                "etiqueta": m["etiqueta"],
+                "entradas": m["entradas"],
+                "salidas": m["salidas"],
+                "incremento": m["incremento"],
+                "balance": m["balance_acumulado"],
+            }
+            for m in serie_filtrada
+        ]
+        if (anio is not None or len(serie_filtrada) <= 18)
+        else [
+            {
+                "etiqueta": str(ag["anio"]),
+                "entradas": ag["entradas"],
+                "salidas": ag["salidas"],
+                "incremento": ag["incremento"],
+                "balance": ag["balance_cierre"],
+            }
+            for ag in sorted(resumen_anual, key=lambda x: x["anio"])
+        ]
+    )
+
     max_graf = max(
-        [max(d["entradas"], d["salidas"]) for d in datos_grafica] or [Decimal("1")]
+        [max(d["entradas"], d["salidas"], d["balance"]) for d in datos_grafica] or [Decimal("1")]
     )
     if max_graf <= 0:
         max_graf = Decimal("1")
     for d in datos_grafica:
         d["alt_entradas_pct"] = round(float(d["entradas"] / max_graf * Decimal("100")), 1)
         d["alt_salidas_pct"] = round(float(d["salidas"] / max_graf * Decimal("100")), 1)
+        d["alt_balance_pct"] = round(float(max(d["balance"], Decimal("0")) / max_graf * Decimal("100")), 1)
 
     total_ent = _q2(sum((m["entradas"] for m in serie_filtrada), Decimal("0")))
     total_sal = _q2(sum((m["salidas"] for m in serie_filtrada), Decimal("0")))
-    inc_periodo = _q2(total_ent - total_sal)
     balance_cierre = serie_filtrada[-1]["balance_acumulado"] if serie_filtrada else Decimal("0.00")
+    balance_inicial_periodo = (
+        prev_anio_bal.get(anio, Decimal("0.00")) if anio is not None else Decimal("0.00")
+    )
+    inc_periodo = _q2(balance_cierre - balance_inicial_periodo)
 
     return {
         "divisa": div,
         "simbolo": simbolo,
+        "tiene_cierres_mensuales": tiene_cierres_1m,
         "kpis": {
             "balance_cierre": balance_cierre,
             "total_entradas": total_ent,
