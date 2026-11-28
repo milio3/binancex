@@ -264,9 +264,10 @@ def iniciar_sincronizacion_api(
     request: Request,
     background_tasks: BackgroundTasks,
     fecha_inicio: str | None = Form(default=None),
-    incluir_spot: bool = Form(default=True),
-    incluir_earn: bool = Form(default=True),
-    incluir_fiat: bool = Form(default=True),
+    incluir_spot: bool | None = Form(default=None),
+    incluir_earn: bool | None = Form(default=None),
+    incluir_fiat: bool | None = Form(default=None),
+    formulario_web: bool = Form(default=False),
     db: Session = Depends(get_db),
 ):
     """Dispara la sincronización Read-Only contra Binance API en segundo plano."""
@@ -276,6 +277,15 @@ def iniciar_sincronizacion_api(
         if "HX-Request" in request.headers:
             return HTMLResponse(_render_banner_html("Credenciales API no configuradas", msg, "warning"))
         return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+
+    def _resolver_check(valor: bool | None) -> bool:
+        if formulario_web:
+            return bool(valor)
+        return True if valor is None else valor
+
+    spot_activo = _resolver_check(incluir_spot)
+    earn_activo = _resolver_check(incluir_earn)
+    fiat_activo = _resolver_check(incluir_fiat)
 
     with _lock_sync:
         if _estado_sync["en_curso"]:
@@ -297,9 +307,9 @@ def iniciar_sincronizacion_api(
     background_tasks.add_task(
         _tarea_sincronizar_en_segundo_plano,
         fecha_inicio or cfg.FECHA_INICIO_HISTORIAL,
-        incluir_spot,
-        incluir_earn,
-        incluir_fiat,
+        spot_activo,
+        earn_activo,
+        fiat_activo,
     )
     if "HX-Request" in request.headers:
         return templates.TemplateResponse(

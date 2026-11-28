@@ -4,6 +4,7 @@ import io
 import zipfile
 
 from openpyxl import load_workbook
+import pytest
 
 
 def test_flujo_completo_web_ingesta_recalculo_y_descarga(entorno_aislado: dict[str, object]) -> None:
@@ -83,7 +84,10 @@ def test_flujo_completo_web_ingesta_recalculo_y_descarga(entorno_aislado: dict[s
     assert r_bov.json()["boveda"]["ok"] is True
 
 
-def test_web_prioriza_api_y_muestra_progreso_detallado(entorno_aislado: dict[str, object]) -> None:
+def test_web_prioriza_api_y_muestra_progreso_detallado(
+    entorno_aislado: dict[str, object],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from app.api.v1 import ingesta as modulo_ingesta
 
     client = entorno_aislado["client"]
@@ -132,7 +136,29 @@ def test_web_prioriza_api_y_muestra_progreso_detallado(entorno_aislado: dict[str
         assert "Fase 7 / 14" in resp_estado.text
         assert "Ventana 12/79" in resp_estado.text
         assert "34 s" in resp_estado.text
-        assert "120 / 1200" in resp_estado.text
+        assert "120/1200" in resp_estado.text
+    finally:
+        with modulo_ingesta._lock_sync:
+            modulo_ingesta._estado_sync.clear()
+            modulo_ingesta._estado_sync.update(snapshot_previo)
+
+    # 3. Checkboxes desmarcados en formulario_web=1 se interpretan como False
+    llamadas_bg: list[tuple[str | None, bool, bool, bool]] = []
+
+    def fake_tarea(fecha_inicio, incluir_spot, incluir_earn, incluir_fiat):
+        llamadas_bg.append((fecha_inicio, incluir_spot, incluir_earn, incluir_fiat))
+        with modulo_ingesta._lock_sync:
+            modulo_ingesta._estado_sync["en_curso"] = False
+
+    monkeypatch.setattr(modulo_ingesta, "_tarea_sincronizar_en_segundo_plano", fake_tarea)
+    try:
+        resp_post = client.post(
+            "/api/v1/ingesta/sincronizar",
+            data={"fecha_inicio": "2020-01-01", "formulario_web": "1", "incluir_earn": "true"},
+            headers={"HX-Request": "true"},
+        )
+        assert resp_post.status_code == 200
+        assert llamadas_bg == [("2020-01-01", False, True, False)]
     finally:
         with modulo_ingesta._lock_sync:
             modulo_ingesta._estado_sync.clear()

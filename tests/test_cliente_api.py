@@ -219,3 +219,85 @@ def test_guardar_evento_api_evita_duplicados_pendientes_en_sesion(
 
     assert primero is True
     assert segundo is False
+
+
+def test_earn_locked_usa_ventanas_max_30_dias_y_recupera_http_429(
+    db_session,
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Verifica ventana <= 30 días en Earn Locked, reintento ante HTTP 429 y lectura de peso UID."""
+    from urllib.parse import parse_qs
+
+    ventanas_locked: list[int] = []
+    intentos_rebates = 0
+    avisos_espera: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal intentos_rebates
+        ruta = request.url.path
+        qs = parse_qs(request.url.query.decode("utf-8"))
+
+        if ruta == "/api/v3/time":
+            return httpx.Response(200, json={"serverTime": 1730000000000})
+        if ruta == "/api/v3/account":
+            return httpx.Response(200, json={"balances": []})
+        if ruta == "/sapi/v1/asset/get-funding-asset":
+            return httpx.Response(200, json=[])
+        if ruta in {
+            "/sapi/v1/simple-earn/flexible/position",
+            "/sapi/v1/simple-earn/locked/position",
+            "/sapi/v1/simple-earn/flexible/history/rewardsRecord",
+        }:
+            return httpx.Response(200, json={"rows": []})
+        if ruta == "/sapi/v1/simple-earn/locked/history/rewardsRecord":
+            ini = int(qs["startTime"][0])
+            fin = int(qs["endTime"][0])
+            ventanas_locked.append(fin - ini)
+            return httpx.Response(200, json={"rows": []})
+        if ruta == "/sapi/v1/rebate/taxQuery":
+            intentos_rebates += 1
+            if intentos_rebates == 1:
+                return httpx.Response(
+                    429,
+                    headers={"Retry-After": "12"},
+                    json={"code": -1003, "msg": "Too many requests"},
+                )
+            return httpx.Response(
+                200,
+                headers={"X-SAPI-USED-UID-WEIGHT-1M": "12000"},
+                json={"data": {"data": []}},
+            )
+        if ruta in {"/sapi/v1/capital/deposit/hisrec", "/sapi/v1/capital/withdraw/history"}:
+            return httpx.Response(200, json=[])
+        if ruta == "/sapi/v1/asset/assetDividend":
+            return httpx.Response(200, json={"rows": []})
+        if ruta == "/sapi/v1/asset/dribblet":
+            return httpx.Response(200, json={"userAssetDribblets": []})
+        if ruta == "/sapi/v1/convert/tradeFlow":
+            return httpx.Response(200, json={"list": []})
+        return httpx.Response(404, json={"code": -1, "msg": "No mockeado"})
+
+    eventos_prog: list[dict[str, object]] = []
+    with ClienteBinance(
+        api_key="clave_prueba",
+        api_secret="secreto_prueba",
+        transport=httpx.MockTransport(handler),
+    ) as cliente:
+        cliente.on_espera = avisos_espera.append
+        resultado = ejecutar_sincronizacion_completa(
+            db_session,
+            cliente,
+            fecha_inicio="2026-10-01",
+            incluir_spot=False,
+            incluir_earn=True,
+            incluir_fiat=False,
+            progreso_callback=eventos_prog.append,
+        )
+        assert cliente.ultimo_peso_uid_1m == 12000
+
+    assert resultado["advertencias"] == []
+    assert len(ventanas_locked) >= 1
+    assert all(delta <= 30 * 86_400_000 for delta in ventanas_locked)
+    assert intentos_rebates >= 2
+    assert any("429" in msg for msg in avisos_espera)
+    assert any("429" in str(ev["detalle_actual"]) for ev in eventos_prog)

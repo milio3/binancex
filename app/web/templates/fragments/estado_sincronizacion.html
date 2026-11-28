@@ -136,9 +136,10 @@
           </span>
         </div>
         <div class="rounded-lg bg-[#171A1F]/70 border border-white/10 px-4 py-3">
-          <span class="block text-[15px] text-[#ADB6C2]">Peso API (1 min)</span>
+          <span class="block text-[15px] text-[#ADB6C2]">Peso API (IP / UID 1m)</span>
           <span class="text-xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-            {% if prog and prog.peso_api_1m is not none %}{{ prog.peso_api_1m }} / 1200{% else %}—{% endif %}
+            {% if prog and prog.peso_api_1m is not none %}{{ prog.peso_api_1m }}/1200{% else %}—{% endif %}
+            {% if prog and prog.peso_uid_1m is not none %} · {{ prog.peso_uid_1m }}{% endif %}
           </span>
         </div>
       </div>

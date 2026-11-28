@@ -109,6 +109,11 @@ class _MonitorProgresoSync:
         fase["eventos_nuevos"] = eventos_nuevos
         self._emitir(detalle)
 
+    def notificar_espera(self, motivo: str) -> None:
+        if self._fase_actual in self._fases:
+            self._fases[self._fase_actual]["detalle"] = motivo
+        self._emitir(motivo)
+
     def _emitir(self, detalle_actual: str) -> None:
         if self._callback is None:
             return
@@ -141,6 +146,7 @@ class _MonitorProgresoSync:
                 "restante_estimado_seg": restante_est,
                 "peticiones_api": self._cliente.total_peticiones,
                 "peso_api_1m": self._cliente.ultimo_peso_1m,
+                "peso_uid_1m": self._cliente.ultimo_peso_uid_1m,
                 "eventos_nuevos_sesion": eventos_totales,
                 "fases": [
                     {
@@ -345,6 +351,7 @@ def _sincronizar_ventanas_temporales(
     campo_pagina: str = "page",
     campo_tamano: str = "rows",
     tamano_pagina: int = 100,
+    pausa_entre_peticiones_seg: float = 0.0,
     monitor: _MonitorProgresoSync | None = None,
 ) -> int:
     estado = _obtener_o_crear_estado(db, dominio, "GLOBAL")
@@ -387,6 +394,8 @@ def _sincronizar_ventanas_temporales(
                 params[campo_tamano] = tamano_pagina
 
             respuesta = cliente.solicitar_firmado("GET", ruta, params)
+            if pausa_entre_peticiones_seg > 0 and not cliente._es_mock:
+                time.sleep(pausa_entre_peticiones_seg)
             items = extractor_items(respuesta)
             if not items:
                 break
@@ -640,8 +649,48 @@ def ejecutar_sincronizacion_completa(
         fases_activas.append("SPOT_TRADES")
 
     monitor = _MonitorProgresoSync(fases_activas, cliente, progreso_callback)
+    callback_espera_previo = cliente.on_espera
+
+    def _on_espera_combinado(motivo: str) -> None:
+        monitor.notificar_espera(motivo)
+        if callback_espera_previo is not None:
+            callback_espera_previo(motivo)
+
+    cliente.on_espera = _on_espera_combinado
     resumen: dict[str, int] = {}
     advertencias: list[str] = []
+
+    try:
+        return _ejecutar_fases_sincronizacion(
+            db=db,
+            cliente=cliente,
+            inicio_ms=inicio_ms,
+            fin_ms=fin_ms,
+            incluir_spot=incluir_spot,
+            incluir_earn=incluir_earn,
+            incluir_fiat=incluir_fiat,
+            simbolos_extra=simbolos_extra,
+            monitor=monitor,
+            resumen=resumen,
+            advertencias=advertencias,
+        )
+    finally:
+        cliente.on_espera = callback_espera_previo
+
+
+def _ejecutar_fases_sincronizacion(
+    db: Session,
+    cliente: ClienteBinance,
+    inicio_ms: int,
+    fin_ms: int,
+    incluir_spot: bool,
+    incluir_earn: bool,
+    incluir_fiat: bool,
+    simbolos_extra: list[str] | None,
+    monitor: _MonitorProgresoSync,
+    resumen: dict[str, int],
+    advertencias: list[str],
+) -> dict[str, Any]:
 
     monitor.iniciar_fase("SALDOS", "Consultando saldos actuales Spot, Funding y Earn...")
     saldos = _capturar_instantanea_saldos(db, cliente)
@@ -703,6 +752,7 @@ def ejecutar_sincronizacion_completa(
             "campo_pagina": "page",
             "campo_tamano": "limit",
             "tamano_pagina": 200,
+            "pausa_seg": 4.1,
         },
     ]
 
@@ -723,6 +773,7 @@ def ejecutar_sincronizacion_completa(
                     "campo_pagina": "page",
                     "campo_tamano": "rows",
                     "tamano_pagina": 500,
+                    "pausa_seg": 2.5,
                 }
             )
         for tipo, dom in [("0", "FIAT_PAY_BUY"), ("1", "FIAT_PAY_SELL")]:
@@ -747,7 +798,8 @@ def ejecutar_sincronizacion_completa(
     if incluir_earn:
         for dom, ruta, ventana, extra in [
             ("EARN_FLEX_REWARDS", "/sapi/v1/simple-earn/flexible/history/rewardsRecord", 30, {"type": "ALL"}),
-            ("EARN_LOCK_REWARDS", "/sapi/v1/simple-earn/locked/history/rewardsRecord", 90, {}),
+            # Binance impone máximo 30 días también para Simple Earn Locked (-6021)
+            ("EARN_LOCK_REWARDS", "/sapi/v1/simple-earn/locked/history/rewardsRecord", 30, {}),
         ]:
             especificaciones_ventanas.append(
                 {
@@ -785,6 +837,7 @@ def ejecutar_sincronizacion_completa(
                 campo_pagina=esp.get("campo_pagina", "page"),
                 campo_tamano=esp.get("campo_tamano", "rows"),
                 tamano_pagina=esp.get("tamano_pagina", 100),
+                pausa_entre_peticiones_seg=esp.get("pausa_seg", 0.0),
                 monitor=monitor,
             )
         except ErrorApiBinance as exc:

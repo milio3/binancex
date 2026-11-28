@@ -1,5 +1,6 @@
 """Cliente HTTP firmado para la API REST Read-Only de Binance con control de peso."""
 
+from collections.abc import Callable
 import hashlib
 import hmac
 import time
@@ -39,7 +40,9 @@ class ClienteBinance:
         self._desfase_ms = 0
         self._es_mock = transport is not None
         self.ultimo_peso_1m: int | None = None
+        self.ultimo_peso_uid_1m: int | None = None
         self.total_peticiones: int = 0
+        self.on_espera: Callable[[str], None] | None = None
         self._client = httpx.Client(
             base_url=self.base_url,
             timeout=self.timeout,
@@ -83,13 +86,39 @@ class ClienteBinance:
         ).hexdigest()
         return f"{query}&signature={firma}"
 
+    def _esperar_con_aviso(self, segundos: float, motivo: str) -> None:
+        if self.on_espera is not None:
+            self.on_espera(motivo)
+        if not self._es_mock and segundos > 0:
+            time.sleep(segundos)
+
     def _respetar_peso_api(self, response: httpx.Response) -> None:
-        """Registra el peso consumido y aplica pausa preventiva al superar el 80 % por minuto."""
-        peso_usado = response.headers.get("X-MBX-USED-WEIGHT-1M") or response.headers.get("X-SAPI-USED-IP-WEIGHT-1M")
-        if peso_usado and peso_usado.isdigit():
-            self.ultimo_peso_1m = int(peso_usado)
-            if not self._es_mock and self.ultimo_peso_1m >= 950:
-                time.sleep(2.5)
+        """Registra el peso IP/UID consumido y aplica pausa preventiva antes del límite."""
+        peso_ip = response.headers.get("X-MBX-USED-WEIGHT-1M") or response.headers.get("X-SAPI-USED-IP-WEIGHT-1M")
+        if peso_ip and peso_ip.isdigit():
+            self.ultimo_peso_1m = int(peso_ip)
+
+        peso_uid = response.headers.get("X-SAPI-USED-UID-WEIGHT-1M")
+        if peso_uid and peso_uid.isdigit():
+            self.ultimo_peso_uid_1m = int(peso_uid)
+
+        if self._es_mock:
+            return
+
+        if self.ultimo_peso_uid_1m is not None and self.ultimo_peso_uid_1m >= 150_000:
+            espera_uid = 25.0 if self.ultimo_peso_uid_1m >= 165_000 else 15.0
+            self._esperar_con_aviso(
+                espera_uid,
+                f"Pausa preventiva por peso UID ({self.ultimo_peso_uid_1m}/180000): esperando {int(espera_uid)} s...",
+            )
+            return
+
+        if self.ultimo_peso_1m is not None and self.ultimo_peso_1m >= 950:
+            espera_ip = 8.0 if self.ultimo_peso_1m >= 1100 else 2.5
+            self._esperar_con_aviso(
+                espera_ip,
+                f"Pausa preventiva por peso IP ({self.ultimo_peso_1m}/1200): esperando {espera_ip:.1f} s...",
+            )
 
     def _ejecutar_con_reintentos(
         self,
@@ -99,7 +128,8 @@ class ClienteBinance:
         params: dict[str, Any] | None = None,
         query_firmada: str | None = None,
     ) -> Any:
-        reintentos_max = 4
+        reintentos_max = 5
+        esperas_429 = (10.0, 20.0, 35.0, 62.0)
         for intento in range(reintentos_max):
             url = f"{ruta}?{query_firmada}" if query_firmada else ruta
             try:
@@ -112,8 +142,10 @@ class ClienteBinance:
             except httpx.HTTPError as exc:
                 if intento == reintentos_max - 1:
                     raise ErrorApiBinance(f"Error de red consultando {ruta}: {exc}") from exc
-                if not self._es_mock:
-                    time.sleep(1.5 * (2**intento))
+                self._esperar_con_aviso(
+                    1.5 * (2**intento),
+                    f"Error de red en {ruta}, reintentando...",
+                )
                 continue
 
             if respuesta.status_code in {429, 418} or respuesta.status_code >= 500:
@@ -123,9 +155,17 @@ class ClienteBinance:
                         codigo_http=respuesta.status_code,
                     )
                 espera_hdr = respuesta.headers.get("Retry-After")
-                espera = float(espera_hdr) if espera_hdr and espera_hdr.isdigit() else float(2 ** (intento + 1))
-                if not self._es_mock:
-                    time.sleep(min(espera, 30.0))
+                if espera_hdr and espera_hdr.isdigit():
+                    espera = min(float(espera_hdr), 65.0)
+                elif respuesta.status_code in {429, 418}:
+                    espera = esperas_429[min(intento, len(esperas_429) - 1)]
+                else:
+                    espera = float(2 ** (intento + 1))
+
+                self._esperar_con_aviso(
+                    espera,
+                    f"Límite temporal API (HTTP {respuesta.status_code}) en {ruta}: esperando {int(espera)} s (intento {intento + 1}/{reintentos_max - 1})...",
+                )
                 continue
 
             try:
