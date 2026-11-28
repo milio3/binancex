@@ -902,7 +902,71 @@ def obtener_balance_mensual(
     tipos_solo_salida = {"RETIRO_FIAT", "RETIRO_CRIPTO"}
     tipos_intercambio = {"COMPRA", "VENTA", "PERMUTA", "CONVERSION_POLVO"}
 
-    saldos: dict[str, Decimal] = defaultdict(Decimal)
+    saldos_api_map = {
+        s.moneda.upper(): s.saldo_total_api
+        for s in db.scalars(select(InstantaneaSaldo)).all()
+    }
+    tiene_snapshot_api = bool(saldos_api_map)
+
+    deltas: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    primera_ym: dict[str, str] = {}
+    ultima_ym: dict[str, str] = {}
+    total_neto_mon: dict[str, Decimal] = defaultdict(Decimal)
+
+    for tx in txs:
+        if tx.tipo_evento == "MOVIMIENTO_INTERNO":
+            continue
+        ym_tx = tx.fecha_madrid[:7]
+        for m_tx, q_tx in (
+            (tx.moneda_entrada, tx.cantidad_entrada),
+            (tx.moneda_salida, -(tx.cantidad_salida or Decimal("0"))),
+            (tx.moneda_comision, -(tx.cantidad_comision or Decimal("0"))),
+        ):
+            if m_tx and q_tx:
+                m_up = m_tx.upper()
+                deltas[ym_tx][m_up] += q_tx
+                total_neto_mon[m_up] += q_tx
+                if m_up not in primera_ym:
+                    primera_ym[m_up] = ym_tx
+                ultima_ym[m_up] = ym_tx
+
+    ultima_tx_global = txs[-1].fecha_madrid[:7]
+    todas_monedas = set(total_neto_mon.keys()) | set(saldos_api_map.keys())
+    saldos_cierre_mes: dict[str, dict[str, Decimal]] = {ym: {} for ym in todos_meses}
+    monedas_descuadre_ancladas = 0
+
+    for mon in todas_monedas:
+        s_api = saldos_api_map.get(mon, Decimal("0"))
+        s_fwd_fin = total_neto_mon.get(mon, Decimal("0"))
+        es_cuadrado = (not tiene_snapshot_api) or abs(s_fwd_fin - s_api) <= Decimal("0.0001")
+        if tiene_snapshot_api and not es_cuadrado:
+            monedas_descuadre_ancladas += 1
+
+        fwd: dict[str, Decimal] = {}
+        cur_f = Decimal("0")
+        for ym in todos_meses:
+            cur_f += deltas[ym].get(mon, Decimal("0"))
+            fwd[ym] = cur_f
+
+        bwd: dict[str, Decimal] = {}
+        cur_b = s_api
+        for ym in reversed(todos_meses):
+            bwd[ym] = cur_b
+            cur_b = max(Decimal("0"), cur_b - deltas[ym].get(mon, Decimal("0")))
+
+        p_ym = primera_ym.get(mon, ultima_tx_global)
+        u_ym = ultima_ym.get(mon, ultima_tx_global)
+
+        for ym in todos_meses:
+            if es_cuadrado:
+                saldos_cierre_mes[ym][mon] = fwd[ym]
+            elif ym >= ultima_tx_global:
+                saldos_cierre_mes[ym][mon] = s_api
+            elif s_fwd_fin < s_api:
+                saldos_cierre_mes[ym][mon] = bwd[ym] if ym >= p_ym else Decimal("0")
+            else:
+                saldos_cierre_mes[ym][mon] = s_api if ym >= u_ym else max(Decimal("0"), fwd[ym])
+
     serie_completa: list[dict[str, Any]] = []
     valor_previo = Decimal("0.00")
 
@@ -915,13 +979,6 @@ def obtener_balance_mensual(
         ops_mes = txs_por_mes.get(ym, [])
 
         for tx in ops_mes:
-            if tx.moneda_entrada and tx.cantidad_entrada:
-                saldos[tx.moneda_entrada] += tx.cantidad_entrada
-            if tx.moneda_salida and tx.cantidad_salida:
-                saldos[tx.moneda_salida] -= tx.cantidad_salida
-            if tx.moneda_comision and tx.cantidad_comision:
-                saldos[tx.moneda_comision] -= tx.cantidad_comision
-
             val_op = tx.valor_eur_operacion
             if val_op is None:
                 if tx.moneda_entrada and tx.cantidad_entrada:
@@ -952,11 +1009,11 @@ def obtener_balance_mensual(
                 entradas_eur += val_op
                 salidas_eur += val_op + val_fee
 
-        # Valoración mark-to-market al cierre de mes de todos los activos con saldo positivo
+        # Valoración mark-to-market al cierre de mes sobre los saldos reales/anclados
         valor_cierre_eur = Decimal("0")
         desglose_activos: list[tuple[str, Decimal, Decimal]] = []
         activos_sin_precio = 0
-        for mon, cant in saldos.items():
+        for mon, cant in saldos_cierre_mes[ym].items():
             if cant <= Decimal("0.00000001"):
                 continue
             p_mes = _precio_mes_eur(mon, ym)
@@ -1090,6 +1147,8 @@ def obtener_balance_mensual(
         "divisa": div,
         "simbolo": simbolo,
         "tiene_cierres_mensuales": tiene_cierres_1m,
+        "anclado_a_api": tiene_snapshot_api,
+        "monedas_descuadre_ancladas": monedas_descuadre_ancladas,
         "kpis": {
             "balance_cierre": balance_cierre,
             "total_entradas": total_ent,

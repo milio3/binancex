@@ -391,3 +391,34 @@ def test_pestana_balance_mensual_eur_y_usd(entorno_aislado: dict[str, object]) -
     )
     assert resp_upd.status_code == 200
     assert "5800.00 €" in resp_upd.text
+
+    # Si existe instantánea real con saldo 0 tras el último movimiento, los meses posteriores deben cerrar en 0.00 €
+    from app.models.fiscal import InstantaneaSaldo
+
+    with SessionLocal() as db:
+        db.add(
+            InstantaneaSaldo(
+                moneda="ETH",
+                saldo_spot=Decimal("0"),
+                saldo_funding=Decimal("0"),
+                saldo_earn=Decimal("0"),
+                saldo_total_api=Decimal("0"),
+                capturado_en_madrid="2026-11-28T22:00:00+01:00",
+            )
+        )
+        db.add(
+            InstantaneaSaldo(
+                moneda="EUR",
+                saldo_spot=Decimal("0"),
+                saldo_funding=Decimal("0"),
+                saldo_earn=Decimal("0"),
+                saldo_total_api=Decimal("0"),
+                capturado_en_madrid="2026-11-28T22:00:00+01:00",
+            )
+        )
+        db.commit()
+
+    resp_anclado = client.get("/api/v1/informes/balance-mensual?anio=2026&divisa=EUR")
+    assert resp_anclado.status_code == 200
+    assert "0.00 €" in resp_anclado.text
+    assert "anclados al saldo real actual de Binance" in resp_anclado.text

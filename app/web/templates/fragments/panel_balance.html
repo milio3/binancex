@@ -2,6 +2,16 @@
   {% set k = balance.kpis %}
   {% set sim = balance.simbolo %}
 
+  {% if balance.anclado_a_api and balance.monedas_descuadre_ancladas > 0 %}
+  <div class="bg-[#20252C] border border-[#F2CC7D]/30 rounded-xl px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+    <p class="text-[15px] text-[#C4CBD4]">
+      Los saldos finales desde tu último movimiento están <strong>anclados al saldo real actual de Binance</strong> (sin activos fantasma).
+      Quedan <strong>{{ balance.monedas_descuadre_ancladas }}</strong> monedas con historial incompleto en API cuyos meses intermedios se estiman hasta que importes el Extracto Anual CSV.
+    </p>
+    <a href="/ingesta" class="text-[15px] font-semibold text-[#8AB4F8] hover:underline shrink-0">Subir CSV en Extracción →</a>
+  </div>
+  {% endif %}
+
   <!-- 4 Tarjetas KPI del Periodo -->
   <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
     <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
