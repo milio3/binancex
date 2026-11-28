@@ -41,6 +41,7 @@ class ClienteBinance:
         self._es_mock = transport is not None
         self.ultimo_peso_1m: int | None = None
         self.ultimo_peso_uid_1m: int | None = None
+        self._inicio_ventana_uid_mono: float | None = None
         self.total_peticiones: int = 0
         self.on_espera: Callable[[str], None] | None = None
         self._client = httpx.Client(
@@ -100,13 +101,30 @@ class ClienteBinance:
 
         peso_uid = response.headers.get("X-SAPI-USED-UID-WEIGHT-1M")
         if peso_uid and peso_uid.isdigit():
-            self.ultimo_peso_uid_1m = int(peso_uid)
+            nuevo_uid = int(peso_uid)
+            ahora = time.monotonic()
+            if (
+                self._inicio_ventana_uid_mono is None
+                or (self.ultimo_peso_uid_1m is not None and nuevo_uid < self.ultimo_peso_uid_1m)
+                or (ahora - self._inicio_ventana_uid_mono) >= 62.0
+            ):
+                self._inicio_ventana_uid_mono = ahora
+            self.ultimo_peso_uid_1m = nuevo_uid
 
         if self._es_mock:
             return
 
         if self.ultimo_peso_uid_1m is not None and self.ultimo_peso_uid_1m >= 150_000:
-            espera_uid = 25.0 if self.ultimo_peso_uid_1m >= 165_000 else 15.0
+            if self.ultimo_peso_uid_1m >= 165_000:
+                transcurrido_uid = (
+                    time.monotonic() - self._inicio_ventana_uid_mono
+                    if self._inicio_ventana_uid_mono is not None
+                    else 0.0
+                )
+                espera_uid = max(15.0, min(62.0, 62.0 - transcurrido_uid))
+                self._inicio_ventana_uid_mono = None
+            else:
+                espera_uid = 15.0
             self._esperar_con_aviso(
                 espera_uid,
                 f"Pausa preventiva por peso UID ({self.ultimo_peso_uid_1m}/180000): esperando {int(espera_uid)} s...",
@@ -129,7 +147,7 @@ class ClienteBinance:
         query_firmada: str | None = None,
     ) -> Any:
         reintentos_max = 5
-        esperas_429 = (10.0, 20.0, 35.0, 62.0)
+        esperas_429 = (15.0, 30.0, 45.0, 62.0)
         for intento in range(reintentos_max):
             url = f"{ruta}?{query_firmada}" if query_firmada else ruta
             try:
@@ -155,10 +173,13 @@ class ClienteBinance:
                         codigo_http=respuesta.status_code,
                     )
                 espera_hdr = respuesta.headers.get("Retry-After")
-                if espera_hdr and espera_hdr.isdigit():
+                suelo_429 = esperas_429[min(intento, len(esperas_429) - 1)]
+                if respuesta.status_code in {429, 418}:
+                    hdr_val = float(espera_hdr) if espera_hdr and espera_hdr.isdigit() else 0.0
+                    espera = min(max(hdr_val, suelo_429), 65.0)
+                    self._inicio_ventana_uid_mono = None
+                elif espera_hdr and espera_hdr.isdigit():
                     espera = min(float(espera_hdr), 65.0)
-                elif respuesta.status_code in {429, 418}:
-                    espera = esperas_429[min(intento, len(esperas_429) - 1)]
                 else:
                     espera = float(2 ** (intento + 1))
 

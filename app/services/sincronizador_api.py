@@ -773,7 +773,7 @@ def _ejecutar_fases_sincronizacion(
                     "campo_pagina": "page",
                     "campo_tamano": "rows",
                     "tamano_pagina": 500,
-                    "pausa_seg": 2.5,
+                    "pausa_seg": 1.0,
                 }
             )
         for tipo, dom in [("0", "FIAT_PAY_BUY"), ("1", "FIAT_PAY_SELL")]:

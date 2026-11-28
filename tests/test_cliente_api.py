@@ -301,3 +301,32 @@ def test_earn_locked_usa_ventanas_max_30_dias_y_recupera_http_429(
     assert intentos_rebates >= 2
     assert any("429" in msg for msg in avisos_espera)
     assert any("429" in str(ev["detalle_actual"]) for ev in eventos_prog)
+
+
+def test_cliente_espera_ciclo_uid_completo_y_respeta_suelo_429(monkeypatch) -> None:
+    """Verifica pausa de ~62s al alcanzar 180000 UID y suelo >=15s en HTTP 429 con Retry-After corto."""
+    import app.services.cliente_binance as modulo_cli
+
+    pausas: list[float] = []
+    monkeypatch.setattr(modulo_cli.time, "sleep", pausas.append)
+
+    respuestas = [
+        httpx.Response(429, headers={"Retry-After": "5"}, json={"code": -1003, "msg": "Too many requests"}),
+        httpx.Response(200, headers={"X-SAPI-USED-UID-WEIGHT-1M": "180000"}, json={"data": []}),
+    ]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return respuestas.pop(0)
+
+    with ClienteBinance(
+        api_key="clave_prueba",
+        api_secret="secreto_prueba",
+        transport=httpx.MockTransport(handler),
+    ) as cliente:
+        cliente._es_mock = False
+        datos = cliente.solicitar_firmado("GET", "/sapi/v1/fiat/orders", {"transactionType": "0"})
+
+    assert datos == {"data": []}
+    assert len(pausas) == 2
+    assert pausas[0] >= 15.0
+    assert pausas[1] >= 60.0
