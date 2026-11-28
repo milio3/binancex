@@ -14,7 +14,8 @@ Herramienta local soberana para extraer, conciliar, auditar y custodiar el 100 %
 ## Puesta en Marcha Rápida
 
 ```powershell
-# 1. Instalar dependencias con uv
+# 1. Instalar dependencias con uv (en carpetas de OneDrive usar UV_LINK_MODE=copy)
+$env:UV_LINK_MODE="copy"
 uv sync
 
 # 2. Configurar credenciales Read-Only (opcional si usas solo CSV)

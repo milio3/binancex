@@ -13,4 +13,4 @@
 - [x] **[T011]** Implementar `app/cli.py` compartiendo los servicios del backend.
 - [x] **[T012]** Implementar `app/main.py`, `app/api/health.py` y `app/api/v1/` (ingesta, transacciones, informes, auditoría).
 - [x] **[T013]** Diseñar e implementar la Web UI Dark Mate QHD 32" en `app/web/` (Jinja2 + HTMX + Alpine.js + Tailwind CSS + SVG).
-- [ ] **[T014]** Añadir `Dockerfile` (`uv` + `appuser`), `compose.yml` (puerto `8050`, `TZ=Europe/Madrid`, `512M`), completar suite de tests (`pytest` en Python 3.15 y 3.12), validar Diff/Git y crear tag `v0.1.0`.
+- [x] **[T014]** Añadir `Dockerfile` (`uv` + `appuser`), `compose.yml` (puerto `8050`, `TZ=Europe/Madrid`, `512M`), completar suite de tests (`pytest` en Python 3.15 y 3.12), validar Diff/Git y crear tag `v0.1.0`.
