@@ -1,0 +1,51 @@
+{% extends "layouts/base.html" %}
+{% block title %}Balance Mensual y Anual — BinanceX{% endblock %}
+
+{% block content %}
+<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+  <div>
+    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Balance de Cuenta por Año y Mes</h1>
+    <p class="text-base text-[#C4CBD4]">
+      Entradas, salidas, incremento neto y balance acumulado de todas tus operaciones en Euros o Dólares.
+    </p>
+  </div>
+
+  <!-- Filtros HTMX de Ejercicio y Divisa (EUR / USD) -->
+  <form
+    id="filtros-balance"
+    hx-get="/api/v1/informes/balance-mensual"
+    hx-target="#panel-balance"
+    hx-swap="outerHTML"
+    hx-trigger="change"
+    class="flex flex-wrap items-center gap-3"
+  >
+    <div class="flex items-center gap-2">
+      <label for="balance-anio" class="text-[15px] font-medium text-[#C4CBD4]">Ejercicio:</label>
+      <select
+        id="balance-anio"
+        name="anio"
+        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
+      >
+        <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
+        {% for a in anios %}
+        <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <label for="balance-divisa" class="text-[15px] font-medium text-[#C4CBD4]">Divisa:</label>
+      <select
+        id="balance-divisa"
+        name="divisa"
+        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] font-semibold"
+      >
+        <option value="EUR" {% if divisa_seleccionada == 'EUR' %}selected{% endif %}>Euros (EUR €)</option>
+        <option value="USD" {% if divisa_seleccionada == 'USD' %}selected{% endif %}>Dólares (USD $)</option>
+      </select>
+    </div>
+  </form>
+</section>
+
+{% include "fragments/panel_balance.html" %}
+{% endblock %}

@@ -21,7 +21,11 @@ from app.models.boveda import ArchivoBoveda
 from app.models.fiscal import LoteFifo, ResumenCuadreActivo
 from app.models.transacciones import TransaccionUnificada
 from app.services.boveda_documental import verificar_integridad_boveda
-from app.services.motor_fiscal_fifo import obtener_datos_analiticos, obtener_resumen_fiscal_anual
+from app.services.motor_fiscal_fifo import (
+    obtener_balance_mensual,
+    obtener_datos_analiticos,
+    obtener_resumen_fiscal_anual,
+)
 from app.services.reconciliador import obtener_diagnostico_global_cuadres
 
 router = APIRouter(tags=["Web UI"])
@@ -156,6 +160,32 @@ def vista_graficas(
             "anio_seleccionado": anio_int,
             "moneda_seleccionada": (moneda or "").strip().upper(),
             "analitica": analitica,
+        },
+    )
+
+
+@router.get("/balance", response_class=HTMLResponse)
+def vista_balance_mensual(
+    request: Request,
+    anio: str | None = Query(default=None),
+    divisa: str = Query(default="EUR"),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    cfg = obtener_configuracion()
+    anio_int = parsear_anio_opcional(anio)
+    anios = _anios_disponibles(db)
+    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
+    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/balance.html",
+        context={
+            "pagina_activa": "balance",
+            "version": cfg.VERSION,
+            "anios": anios,
+            "anio_seleccionado": anio_int,
+            "divisa_seleccionada": div,
+            "balance": balance,
         },
     )
 

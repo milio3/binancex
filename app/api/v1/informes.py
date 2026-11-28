@@ -14,7 +14,11 @@ from app.services.exportador_informes import (
     generar_excel_bytes,
     generar_html_imprimible,
 )
-from app.services.motor_fiscal_fifo import obtener_datos_analiticos, obtener_resumen_fiscal_anual
+from app.services.motor_fiscal_fifo import (
+    obtener_balance_mensual,
+    obtener_datos_analiticos,
+    obtener_resumen_fiscal_anual,
+)
 
 router = APIRouter(prefix="/api/v1/informes", tags=["Informes"])
 templates = Jinja2Templates(directory="app/web/templates")
@@ -49,6 +53,28 @@ def fragmento_panel_graficas(
             "analitica": analitica,
             "anio_seleccionado": anio_int,
             "moneda_seleccionada": (moneda or "").strip().upper(),
+        },
+    )
+
+
+@router.get("/balance-mensual", response_class=HTMLResponse)
+def fragmento_panel_balance(
+    request: Request,
+    anio: str | None = Query(default=None),
+    divisa: str = Query(default="EUR"),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Devuelve el fragmento HTMX con el balance acumulado mensual/anual en EUR o USD."""
+    anio_int = parsear_anio_opcional(anio)
+    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
+    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
+    return templates.TemplateResponse(
+        request=request,
+        name="fragments/panel_balance.html",
+        context={
+            "balance": balance,
+            "anio_seleccionado": anio_int,
+            "divisa_seleccionada": div,
         },
     )
 

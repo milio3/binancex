@@ -310,3 +310,33 @@ def test_resumen_fiat_balances_y_diagnostico_descuadres(entorno_aislado: dict[st
         actualizado_en_madrid="2026-11-28T21:00:00+01:00",
     )
     assert diagnosticar_descuadre(c_mig, tiene_csv=False)["categoria"] == "MIGRACION_TOKEN"
+
+
+def test_pestana_balance_mensual_eur_y_usd(entorno_aislado: dict[str, object]) -> None:
+    """Verifica la nueva pestaña /balance y el fragmento HTMX en EUR y USD."""
+    client = entorno_aislado["client"]
+
+    csv_bytes = (
+        "User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        "1,2025-03-01 09:00:00,Spot,Deposit,EUR,1000,SEPA\n"
+        "1,2025-04-01 10:00:00,Spot,Withdraw,EUR,-200,SEPA\n"
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("balance_2025.csv", csv_bytes, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+
+    resp_pag = client.get("/balance")
+    assert resp_pag.status_code == 200
+    assert "Balance Mensual" in resp_pag.text
+    assert "Balance de Cuenta por Año y Mes" in resp_pag.text
+    assert "800.00 €" in resp_pag.text
+
+    resp_usd = client.get("/api/v1/informes/balance-mensual?anio=2025&divisa=USD")
+    assert resp_usd.status_code == 200
+    assert "Balance Acumulado al Cierre (USD)" in resp_usd.text
+    assert "$" in resp_usd.text
