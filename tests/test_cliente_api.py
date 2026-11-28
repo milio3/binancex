@@ -132,3 +132,90 @@ def test_sincronizacion_api_mock_con_paginacion_from_id(db_session, entorno_aisl
     assert estado_btceur is not None
     assert estado_btceur.ultimo_id == 101
     assert estado_btceur.completado is True
+
+
+def test_sincronizacion_rebates_identicos_en_misma_ventana_y_progreso(
+    db_session,
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Verifica que rebates idénticos en la misma página/ventana no disparen IntegrityError y emitan progreso."""
+    rebates_repetidos = [
+        {"asset": "BNBDOWN", "type": 1, "amount": "1.949326", "updateTime": 1614182157000},
+        {"asset": "BNBDOWN", "type": 1, "amount": "1.949326", "updateTime": 1614182157000},
+    ]
+    rebates_emitidos = False
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal rebates_emitidos
+        ruta = request.url.path
+        if ruta == "/api/v3/time":
+            return httpx.Response(200, json={"serverTime": 1730000000000})
+        if ruta == "/api/v3/account":
+            return httpx.Response(200, json={"balances": [{"asset": "BNB", "free": "1.0", "locked": "0"}]})
+        if ruta == "/sapi/v1/asset/get-funding-asset":
+            return httpx.Response(200, json=[])
+        if ruta in {
+            "/sapi/v1/simple-earn/flexible/position",
+            "/sapi/v1/simple-earn/locked/position",
+        }:
+            return httpx.Response(200, json={"rows": []})
+        if ruta == "/sapi/v1/rebate/taxQuery":
+            if not rebates_emitidos:
+                rebates_emitidos = True
+                return httpx.Response(
+                    200,
+                    headers={"X-SAPI-USED-IP-WEIGHT-1M": "42"},
+                    json={"data": {"data": rebates_repetidos}},
+                )
+            return httpx.Response(200, json={"data": {"data": []}})
+        if ruta in {"/sapi/v1/capital/deposit/hisrec", "/sapi/v1/capital/withdraw/history"}:
+            return httpx.Response(200, json=[])
+        if ruta == "/sapi/v1/asset/assetDividend":
+            return httpx.Response(200, json={"rows": []})
+        if ruta == "/sapi/v1/asset/dribblet":
+            return httpx.Response(200, json={"userAssetDribblets": []})
+        if ruta == "/sapi/v1/convert/tradeFlow":
+            return httpx.Response(200, json={"list": []})
+        return httpx.Response(404, json={"code": -1, "msg": "No mockeado"})
+
+    eventos_progreso: list[dict[str, object]] = []
+    with ClienteBinance(
+        api_key="clave_prueba",
+        api_secret="secreto_prueba",
+        transport=httpx.MockTransport(handler),
+    ) as cliente:
+        resultado = ejecutar_sincronizacion_completa(
+            db_session,
+            cliente,
+            fecha_inicio="2026-10-15",
+            incluir_spot=False,
+            incluir_earn=False,
+            incluir_fiat=False,
+            progreso_callback=eventos_progreso.append,
+        )
+
+    assert resultado["resumen_por_dominio"]["REBATES"] >= 2
+    rebates_guardados = db_session.scalars(
+        select(EventoApiCrudo).where(EventoApiCrudo.dominio == "REBATES")
+    ).all()
+    assert len(rebates_guardados) == resultado["resumen_por_dominio"]["REBATES"]
+    assert len(eventos_progreso) > 0
+    assert eventos_progreso[-1]["porcentaje"] == 100.0
+    assert eventos_progreso[-1]["peso_api_1m"] == 42
+
+
+def test_guardar_evento_api_evita_duplicados_pendientes_en_sesion(
+    db_session,
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Incluso con autoflush=False, insertar la misma clave dos veces antes de commit es idempotente."""
+    from datetime import datetime
+    from app.services.sincronizador_api import _guardar_evento_api
+
+    ts = datetime(2025, 1, 1, 12, 0, 0)
+    primero = _guardar_evento_api(db_session, "REBATES", "CLAVE_UNICA_DUP", ts, {"a": 1}, None)
+    segundo = _guardar_evento_api(db_session, "REBATES", "CLAVE_UNICA_DUP", ts, {"a": 1}, None)
+    db_session.commit()
+
+    assert primero is True
+    assert segundo is False

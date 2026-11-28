@@ -1,25 +1,30 @@
-"""Endpoints de ingesta Doble Blindaje (CSV + API Read-Only) y recálculo."""
+"""Endpoints de ingesta Doble Blindaje (API Read-Only prioritaria + CSV) y recálculo."""
 
+from datetime import UTC, datetime
 import html
 from threading import Lock
 from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import select
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import ahora_madrid, obtener_configuracion
 from app.core.database import SessionLocal, get_db
 from app.models.boveda import EstadoSincronizacion
+from app.models.fiscal import InstantaneaSaldo
+from app.models.transacciones import EventoApiCrudo
 from app.services.cliente_binance import ClienteBinance, ErrorApiBinance
 from app.services.cotizador_eur import valorar_transacciones_eur
 from app.services.importador_csv import importar_archivo_extracto
 from app.services.motor_fiscal_fifo import recalcular_fiscal_fifo
 from app.services.reconciliador import ejecutar_reconciliacion
-from app.services.sincronizador_api import ejecutar_sincronizacion_completa
+from app.services.sincronizador_api import CATALOGO_FASES_SYNC, ejecutar_sincronizacion_completa
 
 router = APIRouter(prefix="/api/v1", tags=["Ingesta y Proceso"])
+templates = Jinja2Templates(directory="app/web/templates")
 
 _lock_sync = Lock()
 _estado_sync: dict[str, Any] = {
@@ -28,7 +33,128 @@ _estado_sync: dict[str, Any] = {
     "actualizado_en": None,
     "resultado": None,
     "error": None,
+    "progreso": None,
 }
+
+
+def _formatear_duracion(segundos: int | None) -> str:
+    if segundos is None:
+        return "Calculando..."
+    if segundos < 60:
+        return f"{segundos} s"
+    minutos, resto = divmod(segundos, 60)
+    if minutos < 60:
+        return f"{minutos} min {resto:02d} s"
+    horas, min_resto = divmod(minutos, 60)
+    return f"{horas} h {min_resto:02d} min"
+
+
+def _formatear_cursor_ms(ts_ms: int | None) -> str:
+    if not ts_ms:
+        return "Sin iniciar"
+    valor = ts_ms / 1000.0 if ts_ms > 10_000_000_000 else float(ts_ms)
+    return datetime.fromtimestamp(valor, tz=UTC).strftime("%d/%m/%Y %H:%M UTC")
+
+
+def construir_contexto_estado_sync(db: Session) -> dict[str, Any]:
+    """Construye el estado combinado (progreso en vivo + cursores SQLite) para la Web UI."""
+    with _lock_sync:
+        estado = {
+            "en_curso": _estado_sync["en_curso"],
+            "ultimo_mensaje": _estado_sync["ultimo_mensaje"],
+            "actualizado_en": _estado_sync["actualizado_en"],
+            "resultado": _estado_sync["resultado"],
+            "error": _estado_sync["error"],
+            "progreso": dict(_estado_sync["progreso"]) if isinstance(_estado_sync["progreso"], dict) else None,
+        }
+
+    estados_db = db.scalars(
+        select(EstadoSincronizacion).order_by(EstadoSincronizacion.dominio.asc(), EstadoSincronizacion.clave_curso.asc())
+    ).all()
+    conteo_eventos_raw = db.execute(
+        select(EventoApiCrudo.dominio, func.count(EventoApiCrudo.id)).group_by(EventoApiCrudo.dominio)
+    ).all()
+    conteo_por_dom: dict[str, int] = {dom: int(cnt) for dom, cnt in conteo_eventos_raw}
+    total_saldos_bd = int(db.scalar(select(func.count(InstantaneaSaldo.id))) or 0)
+
+    estados_globales: dict[str, EstadoSincronizacion] = {}
+    spot_estados: list[EstadoSincronizacion] = []
+    for est in estados_db:
+        if est.dominio == "SPOT_TRADES":
+            spot_estados.append(est)
+        else:
+            estados_globales[est.dominio] = est
+
+    fases_vivas: dict[str, dict[str, Any]] = {}
+    if estado["progreso"] and isinstance(estado["progreso"].get("fases"), list):
+        for f in estado["progreso"]["fases"]:
+            fases_vivas[f["clave"]] = f
+
+    dominios_progreso: list[dict[str, Any]] = []
+    for clave, meta in CATALOGO_FASES_SYNC.items():
+        vivo = fases_vivas.get(clave)
+        if clave == "SALDOS":
+            registros_bd = total_saldos_bd
+            estado_bd = "completado" if total_saldos_bd > 0 else "pendiente"
+            detalle_bd = f"{total_saldos_bd} activos guardados" if total_saldos_bd > 0 else "Sin consultar"
+        elif clave == "SPOT_TRADES":
+            registros_bd = conteo_por_dom.get("SPOT_TRADES", 0)
+            pares_total = len(spot_estados)
+            pares_ok = sum(1 for e in spot_estados if e.completado)
+            if pares_total == 0:
+                estado_bd = "pendiente"
+                detalle_bd = "Sin iniciar"
+            elif pares_ok == pares_total:
+                estado_bd = "completado"
+                detalle_bd = f"{pares_ok}/{pares_total} pares al día"
+            else:
+                estado_bd = "parcial"
+                detalle_bd = f"{pares_ok}/{pares_total} pares completados"
+        else:
+            est_bd = estados_globales.get(clave)
+            registros_bd = conteo_por_dom.get(clave, 0)
+            if est_bd is None:
+                estado_bd = "pendiente"
+                detalle_bd = "Sin iniciar"
+            elif est_bd.completado:
+                estado_bd = "completado"
+                detalle_bd = f"Hasta {_formatear_cursor_ms(est_bd.ultimo_timestamp_ms)}"
+            else:
+                estado_bd = "parcial"
+                detalle_bd = f"Pausado en {_formatear_cursor_ms(est_bd.ultimo_timestamp_ms)}"
+
+        dominios_progreso.append(
+            {
+                "clave": clave,
+                "nombre": meta["nombre"],
+                "estado": vivo["estado"] if vivo else estado_bd,
+                "detalle": vivo["detalle"] if vivo else detalle_bd,
+                "registros_bd": registros_bd,
+                "eventos_sesion": int(vivo["eventos_nuevos"]) if vivo else 0,
+            }
+        )
+
+    prog = estado["progreso"]
+    transcurrido_txt = _formatear_duracion(prog.get("transcurrido_seg") if prog else 0)
+    restante_txt = _formatear_duracion(prog.get("restante_estimado_seg") if prog else None)
+
+    return {
+        "estado": estado,
+        "dominios_progreso": dominios_progreso,
+        "total_eventos_api_bd": sum(conteo_por_dom.values()),
+        "transcurrido_txt": transcurrido_txt,
+        "restante_txt": restante_txt,
+    }
+
+
+def _actualizar_progreso_sync(progreso: dict[str, Any]) -> None:
+    with _lock_sync:
+        _estado_sync["progreso"] = progreso
+        _estado_sync["ultimo_mensaje"] = (
+            f"Extrayendo fase {progreso['fase_actual_indice']}/{progreso['total_fases']}: "
+            f"{progreso['fase_actual_nombre']}"
+        )
+        _estado_sync["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
 
 
 def _tarea_sincronizar_en_segundo_plano(
@@ -52,6 +178,7 @@ def _tarea_sincronizar_en_segundo_plano(
                 incluir_spot=incluir_spot,
                 incluir_earn=incluir_earn,
                 incluir_fiat=incluir_fiat,
+                progreso_callback=_actualizar_progreso_sync,
             )
         with _lock_sync:
             _estado_sync["en_curso"] = False
@@ -140,6 +267,7 @@ def iniciar_sincronizacion_api(
     incluir_spot: bool = Form(default=True),
     incluir_earn: bool = Form(default=True),
     incluir_fiat: bool = Form(default=True),
+    db: Session = Depends(get_db),
 ):
     """Dispara la sincronización Read-Only contra Binance API en segundo plano."""
     cfg = obtener_configuracion()
@@ -151,10 +279,20 @@ def iniciar_sincronizacion_api(
 
     with _lock_sync:
         if _estado_sync["en_curso"]:
-            msg = "Ya existe una sincronización en ejecución."
             if "HX-Request" in request.headers:
-                return HTMLResponse(_render_banner_html("Sincronización en curso", msg, "warning"))
-            return JSONResponse({"ok": True, "en_curso": True, "detail": msg})
+                return templates.TemplateResponse(
+                    request=request,
+                    name="fragments/estado_sincronizacion.html",
+                    context=construir_contexto_estado_sync(db),
+                )
+            return JSONResponse({"ok": True, "en_curso": True, "detail": "Ya existe una sincronización en ejecución."})
+
+        _estado_sync["en_curso"] = True
+        _estado_sync["error"] = None
+        _estado_sync["resultado"] = None
+        _estado_sync["progreso"] = None
+        _estado_sync["ultimo_mensaje"] = "Iniciando extracción Read-Only desde la API de Binance..."
+        _estado_sync["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
 
     background_tasks.add_task(
         _tarea_sincronizar_en_segundo_plano,
@@ -164,12 +302,10 @@ def iniciar_sincronizacion_api(
         incluir_fiat,
     )
     if "HX-Request" in request.headers:
-        return HTMLResponse(
-            _render_banner_html(
-                "Sincronización API iniciada",
-                "Consultando endpoints Read-Only de Binance con control automático de límites...",
-                "info",
-            )
+        return templates.TemplateResponse(
+            request=request,
+            name="fragments/estado_sincronizacion.html",
+            context=construir_contexto_estado_sync(db),
         )
     return JSONResponse({"ok": True, "en_curso": True})
 
@@ -177,18 +313,18 @@ def iniciar_sincronizacion_api(
 @router.get("/ingesta/estado")
 def consultar_estado_sincronizacion(request: Request, db: Session = Depends(get_db)):
     """Devuelve el estado de la tarea de sincronización y cursores guardados."""
+    if "HX-Request" in request.headers:
+        return templates.TemplateResponse(
+            request=request,
+            name="fragments/estado_sincronizacion.html",
+            context=construir_contexto_estado_sync(db),
+        )
+
     with _lock_sync:
         snapshot = dict(_estado_sync)
     estados_db = db.scalars(
         select(EstadoSincronizacion).order_by(EstadoSincronizacion.dominio.asc(), EstadoSincronizacion.clave_curso.asc())
     ).all()
-
-    if "HX-Request" in request.headers:
-        tipo = "danger" if snapshot["error"] else ("warning" if snapshot["en_curso"] else "success")
-        detalle = snapshot["ultimo_mensaje"]
-        if snapshot["actualizado_en"]:
-            detalle += f" (Última actualización: {snapshot['actualizado_en']})"
-        return HTMLResponse(_render_banner_html("Estado de la conexión API", detalle, tipo))
 
     return {
         "tarea": snapshot,

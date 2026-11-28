@@ -9,6 +9,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.api.v1.ingesta import construir_contexto_estado_sync
 from app.core.config import obtener_configuracion
 from app.core.database import get_db, verificar_integridad_sqlite
 from app.models.boveda import ArchivoBoveda
@@ -71,6 +72,7 @@ def vista_dashboard(
 def vista_ingesta(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
     cfg = obtener_configuracion()
     archivos = db.scalars(select(ArchivoBoveda).order_by(ArchivoBoveda.id.desc()).limit(50)).all()
+    contexto_sync = construir_contexto_estado_sync(db)
     return templates.TemplateResponse(
         request=request,
         name="pages/ingesta.html",
@@ -80,6 +82,7 @@ def vista_ingesta(request: Request, db: Session = Depends(get_db)) -> HTMLRespon
             "api_configurada": bool(cfg.BINANCE_API_KEY and cfg.BINANCE_API_SECRET),
             "fecha_inicio_defecto": cfg.FECHA_INICIO_HISTORIAL,
             "archivos": archivos,
+            **contexto_sync,
         },
     )
 

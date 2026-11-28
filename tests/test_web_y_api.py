@@ -81,3 +81,59 @@ def test_flujo_completo_web_ingesta_recalculo_y_descarga(entorno_aislado: dict[s
     assert r_bov.status_code == 200
     assert r_bov.json()["sqlite"]["ok"] is True
     assert r_bov.json()["boveda"]["ok"] is True
+
+
+def test_web_prioriza_api_y_muestra_progreso_detallado(entorno_aislado: dict[str, object]) -> None:
+    from app.api.v1 import ingesta as modulo_ingesta
+
+    client = entorno_aislado["client"]
+
+    # 1. En /ingesta la extracción API aparece por delante de la subida de extractos CSV
+    resp_ingesta = client.get("/ingesta")
+    assert resp_ingesta.status_code == 200
+    pos_api = resp_ingesta.text.index("1. Extracción Automática vía API Read-Only de Binance")
+    pos_csv = resp_ingesta.text.index("2. Complementar con Extractos CSV (Opcional)")
+    assert pos_api < pos_csv
+    assert "Progreso y Cursores por Endpoint de Binance" in resp_ingesta.text
+
+    # 2. Fragmento HTMX de estado en curso incluye polling cada 2s y barra de progreso
+    with modulo_ingesta._lock_sync:
+        snapshot_previo = dict(modulo_ingesta._estado_sync)
+        modulo_ingesta._estado_sync["en_curso"] = True
+        modulo_ingesta._estado_sync["ultimo_mensaje"] = "Extrayendo fase 7/14: Reembolsos de Comisiones (Rebates)"
+        modulo_ingesta._estado_sync["progreso"] = {
+            "porcentaje": 42.5,
+            "fase_actual_indice": 7,
+            "total_fases": 14,
+            "fase_actual_clave": "REBATES",
+            "fase_actual_nombre": "Reembolsos de Comisiones (Rebates)",
+            "detalle_actual": "Ventana 12/79 (01/06/2021 -> 01/07/2021) · Pág. 1",
+            "transcurrido_seg": 25,
+            "restante_estimado_seg": 34,
+            "peticiones_api": 88,
+            "peso_api_1m": 120,
+            "eventos_nuevos_sesion": 310,
+            "fases": [
+                {
+                    "clave": "REBATES",
+                    "nombre": "Reembolsos de Comisiones (Rebates)",
+                    "estado": "en_curso",
+                    "detalle": "Ventana 12/79 (01/06/2021 -> 01/07/2021) · Pág. 1",
+                    "eventos_nuevos": 310,
+                    "porcentaje_fase": 15.2,
+                }
+            ],
+        }
+    try:
+        resp_estado = client.get("/api/v1/ingesta/estado", headers={"HX-Request": "true"})
+        assert resp_estado.status_code == 200
+        assert 'hx-trigger="every 2s"' in resp_estado.text
+        assert "42.5 %" in resp_estado.text
+        assert "Fase 7 / 14" in resp_estado.text
+        assert "Ventana 12/79" in resp_estado.text
+        assert "34 s" in resp_estado.text
+        assert "120 / 1200" in resp_estado.text
+    finally:
+        with modulo_ingesta._lock_sync:
+            modulo_ingesta._estado_sync.clear()
+            modulo_ingesta._estado_sync.update(snapshot_previo)

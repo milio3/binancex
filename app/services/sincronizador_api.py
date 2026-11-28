@@ -1,8 +1,11 @@
 """Sincronización exhaustiva de historial desde todos los endpoints Read-Only de Binance."""
 
-from datetime import UTC, datetime, timedelta
+from collections import defaultdict
+from collections.abc import Callable
+from datetime import UTC, datetime
 from decimal import Decimal
 import json
+import time
 from typing import Any
 
 from sqlalchemy import select
@@ -17,6 +20,141 @@ from app.services.cliente_binance import ClienteBinance, ErrorApiBinance
 
 MONEDAS_COTIZADAS_BASE = ("EUR", "USDT", "USDC", "BUSD", "BTC", "ETH", "BNB", "FDUSD", "TUSD")
 MILISEGUNDOS_DIA = 86_400_000
+
+CATALOGO_FASES_SYNC: dict[str, dict[str, Any]] = {
+    "SALDOS": {"nombre": "Saldos Actuales (Spot, Funding, Earn)", "peso": 1.0},
+    "DEPOSIT_CRIPTO": {"nombre": "Depósitos Cripto", "peso": 1.5},
+    "WITHDRAW_CRIPTO": {"nombre": "Retiros Cripto", "peso": 1.5},
+    "DIVIDENDOS": {"nombre": "Dividendos, Launchpool y Airdrops", "peso": 1.5},
+    "DUST": {"nombre": "Conversiones de Polvo (Dust a BNB)", "peso": 1.5},
+    "CONVERT": {"nombre": "Operaciones Convert", "peso": 2.5},
+    "REBATES": {"nombre": "Reembolsos de Comisiones (Rebates)", "peso": 2.5},
+    "FIAT_ORDERS_DEP": {"nombre": "Depósitos Fiat (SEPA / Transferencia)", "peso": 1.5},
+    "FIAT_ORDERS_WIT": {"nombre": "Retiros Fiat (SEPA / Transferencia)", "peso": 1.5},
+    "FIAT_PAY_BUY": {"nombre": "Compras Cripto con Tarjeta", "peso": 1.5},
+    "FIAT_PAY_SELL": {"nombre": "Ventas Cripto a Tarjeta", "peso": 1.5},
+    "EARN_FLEX_REWARDS": {"nombre": "Recompensas Simple Earn Flexible", "peso": 2.5},
+    "EARN_LOCK_REWARDS": {"nombre": "Recompensas Simple Earn Bloqueado", "peso": 1.5},
+    "SPOT_TRADES": {"nombre": "Historial Spot Trades (fromId=0)", "peso": 6.0},
+}
+
+
+class _MonitorProgresoSync:
+    """Rastrea el avance ponderado por fases, ventanas y pares para UI/telemetría."""
+
+    def __init__(
+        self,
+        fases_activas: list[str],
+        cliente: ClienteBinance,
+        callback: Callable[[dict[str, Any]], None] | None,
+    ) -> None:
+        self._cliente = cliente
+        self._callback = callback
+        self._inicio_mono = time.monotonic()
+        self._fases_orden = fases_activas
+        self._peso_total = sum(float(CATALOGO_FASES_SYNC[f]["peso"]) for f in fases_activas) or 1.0
+        self._indice_actual = 0
+        self._fase_actual = fases_activas[0] if fases_activas else ""
+        self._fases: dict[str, dict[str, Any]] = {
+            clave: {
+                "clave": clave,
+                "nombre": CATALOGO_FASES_SYNC[clave]["nombre"],
+                "peso": float(CATALOGO_FASES_SYNC[clave]["peso"]),
+                "estado": "pendiente",
+                "detalle": "En cola",
+                "eventos_nuevos": 0,
+                "porcentaje_fase": 0.0,
+            }
+            for clave in fases_activas
+        }
+
+    def iniciar_fase(self, clave: str, detalle: str) -> None:
+        if clave not in self._fases:
+            return
+        self._fase_actual = clave
+        self._indice_actual = self._fases_orden.index(clave) + 1
+        fase = self._fases[clave]
+        fase["estado"] = "en_curso"
+        fase["detalle"] = detalle
+        self._emitir(detalle)
+
+    def actualizar_fase(
+        self,
+        clave: str,
+        fraccion: float,
+        detalle: str,
+        eventos_nuevos: int = 0,
+    ) -> None:
+        if clave not in self._fases:
+            return
+        fase = self._fases[clave]
+        fase["porcentaje_fase"] = round(max(0.0, min(1.0, fraccion)) * 100.0, 1)
+        fase["detalle"] = detalle
+        fase["eventos_nuevos"] = eventos_nuevos
+        self._emitir(detalle)
+
+    def completar_fase(
+        self,
+        clave: str,
+        detalle: str,
+        eventos_nuevos: int = 0,
+        estado: str = "completado",
+    ) -> None:
+        if clave not in self._fases:
+            return
+        fase = self._fases[clave]
+        fase["estado"] = estado
+        fase["porcentaje_fase"] = 100.0
+        fase["detalle"] = detalle
+        fase["eventos_nuevos"] = eventos_nuevos
+        self._emitir(detalle)
+
+    def _emitir(self, detalle_actual: str) -> None:
+        if self._callback is None:
+            return
+
+        peso_acumulado = 0.0
+        eventos_totales = 0
+        for fase in self._fases.values():
+            eventos_totales += int(fase["eventos_nuevos"])
+            if fase["estado"] in {"completado", "aviso", "omitido"}:
+                peso_acumulado += fase["peso"]
+            elif fase["estado"] == "en_curso":
+                peso_acumulado += fase["peso"] * (float(fase["porcentaje_fase"]) / 100.0)
+
+        porcentaje = round(min(100.0, (peso_acumulado / self._peso_total) * 100.0), 1)
+        transcurrido = max(0, int(time.monotonic() - self._inicio_mono))
+        restante_est: int | None = None
+        if 3.0 <= porcentaje < 100.0 and transcurrido >= 2:
+            restante_est = max(1, int(transcurrido * (100.0 - porcentaje) / porcentaje))
+
+        fase_info = self._fases.get(self._fase_actual, {})
+        self._callback(
+            {
+                "porcentaje": porcentaje,
+                "fase_actual_indice": self._indice_actual,
+                "total_fases": len(self._fases_orden),
+                "fase_actual_clave": self._fase_actual,
+                "fase_actual_nombre": fase_info.get("nombre", ""),
+                "detalle_actual": detalle_actual,
+                "transcurrido_seg": transcurrido,
+                "restante_estimado_seg": restante_est,
+                "peticiones_api": self._cliente.total_peticiones,
+                "peso_api_1m": self._cliente.ultimo_peso_1m,
+                "eventos_nuevos_sesion": eventos_totales,
+                "fases": [
+                    {
+                        "clave": f["clave"],
+                        "nombre": f["nombre"],
+                        "estado": f["estado"],
+                        "detalle": f["detalle"],
+                        "eventos_nuevos": f["eventos_nuevos"],
+                        "porcentaje_fase": f["porcentaje_fase"],
+                    }
+                    for f in self._fases.values()
+                ],
+            }
+        )
 
 
 def _ms_a_datetime_utc(timestamp_ms: int | float | str) -> datetime:
@@ -48,6 +186,11 @@ def _guardar_evento_api(
     archivo_boveda_id: int | None,
 ) -> bool:
     """Inserta un evento API de forma idempotente; devuelve True si es nuevo."""
+    # Comprueba primero objetos aún no volcados en la sesión (autoflush=False)
+    for pendiente in db.new:
+        if isinstance(pendiente, EventoApiCrudo) and pendiente.clave_unica_nativa == clave_unica:
+            return False
+
     existente = db.scalar(
         select(EventoApiCrudo.id).where(EventoApiCrudo.clave_unica_nativa == clave_unica)
     )
@@ -182,6 +325,10 @@ def _iterar_ventanas_ms(inicio_ms: int, fin_ms: int, dias_ventana: int) -> list[
     return ventanas
 
 
+def _formato_fecha_corta(ms: int) -> str:
+    return _ms_a_datetime_utc(ms).strftime("%d/%m/%Y")
+
+
 def _sincronizar_ventanas_temporales(
     db: Session,
     cliente: ClienteBinance,
@@ -198,14 +345,40 @@ def _sincronizar_ventanas_temporales(
     campo_pagina: str = "page",
     campo_tamano: str = "rows",
     tamano_pagina: int = 100,
+    monitor: _MonitorProgresoSync | None = None,
 ) -> int:
     estado = _obtener_o_crear_estado(db, dominio, "GLOBAL")
-    cursor_inicio = max(inicio_ms, estado.ultimo_timestamp_ms or inicio_ms)
+    if estado.ultimo_timestamp_ms is not None and estado.ultimo_timestamp_ms >= inicio_ms:
+        cursor_inicio = estado.ultimo_timestamp_ms + 1
+    else:
+        cursor_inicio = inicio_ms
+
+    ventanas = _iterar_ventanas_ms(cursor_inicio, fin_ms, dias_ventana)
+    total_ventanas = len(ventanas)
     total_nuevos = 0
 
-    for v_ini, v_fin in _iterar_ventanas_ms(cursor_inicio, fin_ms, dias_ventana):
+    if total_ventanas == 0:
+        _actualizar_estado(db, estado, ultimo_ts_ms=fin_ms, nuevos=0, completado=True)
+        if monitor is not None:
+            monitor.completar_fase(dominio, "Al día (sin ventanas pendientes)", eventos_nuevos=0)
+        return 0
+
+    for idx_v, (v_ini, v_fin) in enumerate(ventanas, start=1):
         pagina = 1
+        idx_ventana = 0
+        nuevos_ventana = 0
+        conteo_firmas: dict[str, int] = defaultdict(int)
+        rango_txt = f"{_formato_fecha_corta(v_ini)} -> {_formato_fecha_corta(v_fin)}"
+
         while True:
+            if monitor is not None:
+                monitor.actualizar_fase(
+                    dominio,
+                    (idx_v - 1) / total_ventanas,
+                    f"Ventana {idx_v}/{total_ventanas} ({rango_txt}) · Pág. {pagina}",
+                    eventos_nuevos=total_nuevos,
+                )
+
             params: dict[str, Any] = dict(params_base or {})
             params[campo_start] = v_ini
             params[campo_end] = v_fin
@@ -228,19 +401,40 @@ def _sincronizar_ventanas_temporales(
                 rango_hasta_utc=_ms_a_datetime_utc(v_fin).isoformat(),
             )
             nuevos_lote = 0
-            for idx, item in enumerate(items):
-                clave_unica, fecha_utc = _extraer_identidad_evento(dominio, item, v_ini, idx)
+            for item in items:
+                clave_unica, fecha_utc = _extraer_identidad_evento(
+                    dominio,
+                    item,
+                    v_ini,
+                    idx_ventana,
+                    conteo_firmas=conteo_firmas,
+                )
+                idx_ventana += 1
                 if _guardar_evento_api(db, dominio, clave_unica, fecha_utc, item, archivo.id):
                     nuevos_lote += 1
+            nuevos_ventana += nuevos_lote
             total_nuevos += nuevos_lote
 
             if not soporta_paginacion or len(items) < tamano_pagina:
                 break
             pagina += 1
 
-        _actualizar_estado(db, estado, ultimo_ts_ms=v_fin, nuevos=0, completado=False)
+        _actualizar_estado(db, estado, ultimo_ts_ms=v_fin, nuevos=nuevos_ventana, completado=False)
+        if monitor is not None:
+            monitor.actualizar_fase(
+                dominio,
+                idx_v / total_ventanas,
+                f"Ventana {idx_v}/{total_ventanas} ({rango_txt}) completada",
+                eventos_nuevos=total_nuevos,
+            )
 
-    _actualizar_estado(db, estado, ultimo_ts_ms=fin_ms, nuevos=total_nuevos, completado=True)
+    _actualizar_estado(db, estado, ultimo_ts_ms=fin_ms, nuevos=0, completado=True)
+    if monitor is not None:
+        monitor.completar_fase(
+            dominio,
+            f"Completado ({total_ventanas} ventanas · {total_nuevos} nuevos)",
+            eventos_nuevos=total_nuevos,
+        )
     return total_nuevos
 
 
@@ -249,6 +443,7 @@ def _extraer_identidad_evento(
     item: dict[str, Any],
     fallback_ms: int,
     idx: int,
+    conteo_firmas: dict[str, int] | None = None,
 ) -> tuple[str, datetime]:
     """Deriva clave única idempotente y timestamp UTC normalizado por tipo de endpoint."""
     ts_raw = (
@@ -279,7 +474,14 @@ def _extraer_identidad_evento(
     elif dominio == "DUST":
         id_nativo = item.get("transId") or f"{item.get('operateTime')}:{idx}"
     elif dominio == "REBATES":
-        id_nativo = f"{item.get('asset')}:{item.get('type')}:{item.get('updateTime')}:{item.get('amount')}"
+        # Binance taxQuery carece de ID único y puede emitir múltiples rebates idénticos en el mismo segundo
+        firma = f"{item.get('asset')}:{item.get('type')}:{item.get('updateTime')}:{item.get('amount')}"
+        if conteo_firmas is not None:
+            ocurrencia = conteo_firmas[firma]
+            conteo_firmas[firma] = ocurrencia + 1
+        else:
+            ocurrencia = idx
+        id_nativo = f"{firma}:{ocurrencia}"
     else:
         id_nativo = (
             item.get("id")
@@ -322,14 +524,29 @@ def _sincronizar_spot_trades(
     db: Session,
     cliente: ClienteBinance,
     simbolos: list[str],
+    monitor: _MonitorProgresoSync | None = None,
 ) -> int:
     """Extrae todo el histórico Spot símbolo a símbolo mediante paginación fromId=0."""
     total_nuevos = 0
-    for simbolo in simbolos:
+    total_simbolos = len(simbolos)
+    if total_simbolos == 0:
+        if monitor is not None:
+            monitor.completar_fase("SPOT_TRADES", "Sin pares Spot pendientes", eventos_nuevos=0)
+        return 0
+
+    for idx_s, simbolo in enumerate(simbolos, start=1):
         estado = _obtener_o_crear_estado(db, "SPOT_TRADES", simbolo)
         from_id = (estado.ultimo_id + 1) if estado.ultimo_id is not None else 0
 
         while True:
+            if monitor is not None:
+                monitor.actualizar_fase(
+                    "SPOT_TRADES",
+                    (idx_s - 1) / total_simbolos,
+                    f"Par {simbolo} ({idx_s}/{total_simbolos}) · fromId={from_id}",
+                    eventos_nuevos=total_nuevos,
+                )
+
             lote = cliente.solicitar_firmado(
                 "GET",
                 "/api/v3/myTrades",
@@ -370,6 +587,20 @@ def _sincronizar_spot_trades(
                 break
             from_id = ultimo_id + 1
 
+        if monitor is not None:
+            monitor.actualizar_fase(
+                "SPOT_TRADES",
+                idx_s / total_simbolos,
+                f"Pares procesados: {idx_s}/{total_simbolos} ({simbolo})",
+                eventos_nuevos=total_nuevos,
+            )
+
+    if monitor is not None:
+        monitor.completar_fase(
+            "SPOT_TRADES",
+            f"Completado ({total_simbolos} pares · {total_nuevos} operaciones nuevas)",
+            eventos_nuevos=total_nuevos,
+        )
     return total_nuevos
 
 
@@ -381,6 +612,7 @@ def ejecutar_sincronizacion_completa(
     incluir_earn: bool = True,
     incluir_fiat: bool = True,
     simbolos_extra: list[str] | None = None,
+    progreso_callback: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Orquesta la descarga Read-Only completa y resiliente de la cuenta de Binance."""
     cfg = obtener_configuracion()
@@ -391,172 +623,174 @@ def ejecutar_sincronizacion_completa(
     inicio_ms = _datetime_a_ms(dt_inicio)
     fin_ms = _datetime_a_ms(datetime.now(UTC).replace(tzinfo=None))
 
+    fases_activas = [
+        "SALDOS",
+        "DEPOSIT_CRIPTO",
+        "WITHDRAW_CRIPTO",
+        "DIVIDENDOS",
+        "DUST",
+        "CONVERT",
+        "REBATES",
+    ]
+    if incluir_fiat:
+        fases_activas.extend(["FIAT_ORDERS_DEP", "FIAT_ORDERS_WIT", "FIAT_PAY_BUY", "FIAT_PAY_SELL"])
+    if incluir_earn:
+        fases_activas.extend(["EARN_FLEX_REWARDS", "EARN_LOCK_REWARDS"])
+    if incluir_spot:
+        fases_activas.append("SPOT_TRADES")
+
+    monitor = _MonitorProgresoSync(fases_activas, cliente, progreso_callback)
     resumen: dict[str, int] = {}
     advertencias: list[str] = []
 
+    monitor.iniciar_fase("SALDOS", "Consultando saldos actuales Spot, Funding y Earn...")
     saldos = _capturar_instantanea_saldos(db, cliente)
     monedas_vistas = set(saldos.keys())
+    monitor.completar_fase("SALDOS", f"{len(saldos)} activos en instantánea actual")
 
-    # 1. Depósitos y Retiros Cripto (además ayudan a descubrir monedas antiguas ya retiradas)
-    try:
-        resumen["DEPOSIT_CRIPTO"] = _sincronizar_ventanas_temporales(
-            db,
-            cliente,
-            dominio="DEPOSIT_CRIPTO",
-            ruta="/sapi/v1/capital/deposit/hisrec",
-            dias_ventana=90,
-            inicio_ms=inicio_ms,
-            fin_ms=fin_ms,
-            extractor_items=lambda r: r if isinstance(r, list) else [],
-        )
-        resumen["WITHDRAW_CRIPTO"] = _sincronizar_ventanas_temporales(
-            db,
-            cliente,
-            dominio="WITHDRAW_CRIPTO",
-            ruta="/sapi/v1/capital/withdraw/history",
-            dias_ventana=90,
-            inicio_ms=inicio_ms,
-            fin_ms=fin_ms,
-            extractor_items=lambda r: r if isinstance(r, list) else [],
-        )
-    except ErrorApiBinance as exc:
-        advertencias.append(f"Depósitos/Retiros cripto omitidos: {exc}")
+    inicio_rebates = max(inicio_ms, _datetime_a_ms(datetime(2020, 6, 10)))
+    especificaciones_ventanas: list[dict[str, Any]] = [
+        {
+            "dominio": "DEPOSIT_CRIPTO",
+            "aviso": "Depósitos cripto omitidos",
+            "ruta": "/sapi/v1/capital/deposit/hisrec",
+            "dias_ventana": 90,
+            "inicio": inicio_ms,
+            "extractor": lambda r: r if isinstance(r, list) else [],
+        },
+        {
+            "dominio": "WITHDRAW_CRIPTO",
+            "aviso": "Retiros cripto omitidos",
+            "ruta": "/sapi/v1/capital/withdraw/history",
+            "dias_ventana": 90,
+            "inicio": inicio_ms,
+            "extractor": lambda r: r if isinstance(r, list) else [],
+        },
+        {
+            "dominio": "DIVIDENDOS",
+            "aviso": "Dividendos omitidos",
+            "ruta": "/sapi/v1/asset/assetDividend",
+            "dias_ventana": 90,
+            "inicio": inicio_ms,
+            "extractor": lambda r: r.get("rows", []) if isinstance(r, dict) else [],
+            "params_base": {"limit": 500},
+        },
+        {
+            "dominio": "DUST",
+            "aviso": "Conversiones polvo (Dust) omitidas",
+            "ruta": "/sapi/v1/asset/dribblet",
+            "dias_ventana": 90,
+            "inicio": inicio_ms,
+            "extractor": lambda r: r.get("userAssetDribblets", []) if isinstance(r, dict) else [],
+        },
+        {
+            "dominio": "CONVERT",
+            "aviso": "Convert omitido",
+            "ruta": "/sapi/v1/convert/tradeFlow",
+            "dias_ventana": 30,
+            "inicio": inicio_ms,
+            "extractor": lambda r: r.get("list", []) if isinstance(r, dict) else [],
+            "params_base": {"limit": 1000},
+        },
+        {
+            "dominio": "REBATES",
+            "aviso": "Rebates omitidos",
+            "ruta": "/sapi/v1/rebate/taxQuery",
+            "dias_ventana": 30,
+            "inicio": inicio_rebates,
+            "extractor": lambda r: r.get("data", {}).get("data", []) if isinstance(r, dict) else [],
+            "soporta_paginacion": True,
+            "campo_pagina": "page",
+            "campo_tamano": "limit",
+            "tamano_pagina": 200,
+        },
+    ]
 
-    # 2. Dividendos / Launchpool / Airdrops y Dust
-    try:
-        resumen["DIVIDENDOS"] = _sincronizar_ventanas_temporales(
-            db,
-            cliente,
-            dominio="DIVIDENDOS",
-            ruta="/sapi/v1/asset/assetDividend",
-            dias_ventana=90,
-            inicio_ms=inicio_ms,
-            fin_ms=fin_ms,
-            extractor_items=lambda r: r.get("rows", []) if isinstance(r, dict) else [],
-            params_base={"limit": 500},
-        )
-    except ErrorApiBinance as exc:
-        advertencias.append(f"Dividendos omitidos: {exc}")
-
-    try:
-        resumen["DUST"] = _sincronizar_ventanas_temporales(
-            db,
-            cliente,
-            dominio="DUST",
-            ruta="/sapi/v1/asset/dribblet",
-            dias_ventana=90,
-            inicio_ms=inicio_ms,
-            fin_ms=fin_ms,
-            extractor_items=lambda r: r.get("userAssetDribblets", []) if isinstance(r, dict) else [],
-        )
-    except ErrorApiBinance as exc:
-        advertencias.append(f"Conversiones polvo (Dust) omitidas: {exc}")
-
-    # 3. Convert y Rebates
-    try:
-        resumen["CONVERT"] = _sincronizar_ventanas_temporales(
-            db,
-            cliente,
-            dominio="CONVERT",
-            ruta="/sapi/v1/convert/tradeFlow",
-            dias_ventana=30,
-            inicio_ms=inicio_ms,
-            fin_ms=fin_ms,
-            extractor_items=lambda r: r.get("list", []) if isinstance(r, dict) else [],
-            params_base={"limit": 1000},
-        )
-    except ErrorApiBinance as exc:
-        advertencias.append(f"Convert omitido: {exc}")
-
-    try:
-        inicio_rebates = max(inicio_ms, _datetime_a_ms(datetime(2020, 6, 10)))
-        resumen["REBATES"] = _sincronizar_ventanas_temporales(
-            db,
-            cliente,
-            dominio="REBATES",
-            ruta="/sapi/v1/rebate/taxQuery",
-            dias_ventana=30,
-            inicio_ms=inicio_rebates,
-            fin_ms=fin_ms,
-            extractor_items=lambda r: r.get("data", {}).get("data", []) if isinstance(r, dict) else [],
-            soporta_paginacion=True,
-            campo_pagina="page",
-            campo_tamano="limit",
-            tamano_pagina=200,
-        )
-    except ErrorApiBinance as exc:
-        advertencias.append(f"Rebates omitidos: {exc}")
-
-    # 4. Fiat SEPA y Tarjeta
     if incluir_fiat:
         for tipo, dom in [("0", "FIAT_ORDERS_DEP"), ("1", "FIAT_ORDERS_WIT")]:
-            try:
-                resumen[dom] = _sincronizar_ventanas_temporales(
-                    db,
-                    cliente,
-                    dominio=dom,
-                    ruta="/sapi/v1/fiat/orders",
-                    dias_ventana=90,
-                    inicio_ms=inicio_ms,
-                    fin_ms=fin_ms,
-                    extractor_items=lambda r: r.get("data", []) if isinstance(r, dict) else [],
-                    params_base={"transactionType": tipo},
-                    campo_start="beginTime",
-                    campo_end="endTime",
-                    soporta_paginacion=True,
-                    campo_pagina="page",
-                    campo_tamano="rows",
-                    tamano_pagina=500,
-                )
-            except ErrorApiBinance as exc:
-                advertencias.append(f"{dom} omitido: {exc}")
-
+            especificaciones_ventanas.append(
+                {
+                    "dominio": dom,
+                    "aviso": f"{dom} omitido",
+                    "ruta": "/sapi/v1/fiat/orders",
+                    "dias_ventana": 90,
+                    "inicio": inicio_ms,
+                    "extractor": lambda r: r.get("data", []) if isinstance(r, dict) else [],
+                    "params_base": {"transactionType": tipo},
+                    "campo_start": "beginTime",
+                    "campo_end": "endTime",
+                    "soporta_paginacion": True,
+                    "campo_pagina": "page",
+                    "campo_tamano": "rows",
+                    "tamano_pagina": 500,
+                }
+            )
         for tipo, dom in [("0", "FIAT_PAY_BUY"), ("1", "FIAT_PAY_SELL")]:
-            try:
-                resumen[dom] = _sincronizar_ventanas_temporales(
-                    db,
-                    cliente,
-                    dominio=dom,
-                    ruta="/sapi/v1/fiat/payments",
-                    dias_ventana=90,
-                    inicio_ms=inicio_ms,
-                    fin_ms=fin_ms,
-                    extractor_items=lambda r: r.get("data", []) if isinstance(r, dict) else [],
-                    params_base={"transactionType": tipo},
-                    campo_start="beginTime",
-                    campo_end="endTime",
-                    soporta_paginacion=True,
-                    campo_pagina="page",
-                    campo_tamano="rows",
-                    tamano_pagina=500,
-                )
-            except ErrorApiBinance as exc:
-                advertencias.append(f"{dom} omitido: {exc}")
+            especificaciones_ventanas.append(
+                {
+                    "dominio": dom,
+                    "aviso": f"{dom} omitido",
+                    "ruta": "/sapi/v1/fiat/payments",
+                    "dias_ventana": 90,
+                    "inicio": inicio_ms,
+                    "extractor": lambda r: r.get("data", []) if isinstance(r, dict) else [],
+                    "params_base": {"transactionType": tipo},
+                    "campo_start": "beginTime",
+                    "campo_end": "endTime",
+                    "soporta_paginacion": True,
+                    "campo_pagina": "page",
+                    "campo_tamano": "rows",
+                    "tamano_pagina": 500,
+                }
+            )
 
-    # 5. Simple Earn (Flexible y Locked)
     if incluir_earn:
         for dom, ruta, ventana, extra in [
             ("EARN_FLEX_REWARDS", "/sapi/v1/simple-earn/flexible/history/rewardsRecord", 30, {"type": "ALL"}),
             ("EARN_LOCK_REWARDS", "/sapi/v1/simple-earn/locked/history/rewardsRecord", 90, {}),
         ]:
-            try:
-                resumen[dom] = _sincronizar_ventanas_temporales(
-                    db,
-                    cliente,
-                    dominio=dom,
-                    ruta=ruta,
-                    dias_ventana=ventana,
-                    inicio_ms=inicio_ms,
-                    fin_ms=fin_ms,
-                    extractor_items=lambda r: r.get("rows", []) if isinstance(r, dict) else [],
-                    params_base=extra,
-                    soporta_paginacion=True,
-                    campo_pagina="current",
-                    campo_tamano="size",
-                    tamano_pagina=100,
-                )
-            except ErrorApiBinance as exc:
-                advertencias.append(f"{dom} omitido: {exc}")
+            especificaciones_ventanas.append(
+                {
+                    "dominio": dom,
+                    "aviso": f"{dom} omitido",
+                    "ruta": ruta,
+                    "dias_ventana": ventana,
+                    "inicio": inicio_ms,
+                    "extractor": lambda r: r.get("rows", []) if isinstance(r, dict) else [],
+                    "params_base": extra,
+                    "soporta_paginacion": True,
+                    "campo_pagina": "current",
+                    "campo_tamano": "size",
+                    "tamano_pagina": 100,
+                }
+            )
+
+    for esp in especificaciones_ventanas:
+        dom = esp["dominio"]
+        monitor.iniciar_fase(dom, "Calculando ventanas temporales pendientes...")
+        try:
+            resumen[dom] = _sincronizar_ventanas_temporales(
+                db,
+                cliente,
+                dominio=dom,
+                ruta=esp["ruta"],
+                dias_ventana=esp["dias_ventana"],
+                inicio_ms=esp["inicio"],
+                fin_ms=fin_ms,
+                extractor_items=esp["extractor"],
+                params_base=esp.get("params_base"),
+                campo_start=esp.get("campo_start", "startTime"),
+                campo_end=esp.get("campo_end", "endTime"),
+                soporta_paginacion=esp.get("soporta_paginacion", False),
+                campo_pagina=esp.get("campo_pagina", "page"),
+                campo_tamano=esp.get("campo_tamano", "rows"),
+                tamano_pagina=esp.get("tamano_pagina", 100),
+                monitor=monitor,
+            )
+        except ErrorApiBinance as exc:
+            msg_adv = f"{esp['aviso']}: {exc}"
+            advertencias.append(msg_adv)
+            monitor.completar_fase(dom, f"Omitido por API: {exc}", estado="aviso")
 
     # Recolectar monedas descubiertas en todos los eventos API recién guardados
     eventos_previos = db.scalars(select(EventoApiCrudo)).all()
@@ -571,14 +805,20 @@ def ejecutar_sincronizacion_completa(
             if isinstance(from_a, str) and from_a:
                 monedas_vistas.add(from_a.upper())
 
-    # 6. Spot Trades (fromId=0) sobre todos los pares descubiertos
     if incluir_spot:
+        monitor.iniciar_fase("SPOT_TRADES", "Descubriendo pares históricos en exchangeInfo...")
         try:
             simbolos = _descubrir_simbolos_spot(db, cliente, monedas_vistas, simbolos_extra)
-            resumen["SPOT_TRADES"] = _sincronizar_spot_trades(db, cliente, simbolos)
+            monitor.actualizar_fase(
+                "SPOT_TRADES",
+                0.0,
+                f"{len(simbolos)} pares candidatos descubiertos. Iniciando descarga...",
+            )
+            resumen["SPOT_TRADES"] = _sincronizar_spot_trades(db, cliente, simbolos, monitor=monitor)
             resumen["SIMBOLOS_CONSULTADOS"] = len(simbolos)
         except ErrorApiBinance as exc:
             advertencias.append(f"Spot trades interrumpidos: {exc}")
+            monitor.completar_fase("SPOT_TRADES", f"Interrumpido: {exc}", estado="aviso")
 
     return {
         "resumen_por_dominio": resumen,

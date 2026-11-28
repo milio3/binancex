@@ -38,6 +38,8 @@ class ClienteBinance:
         self.timeout = timeout or cfg.HTTP_TIMEOUT_SECONDS
         self._desfase_ms = 0
         self._es_mock = transport is not None
+        self.ultimo_peso_1m: int | None = None
+        self.total_peticiones: int = 0
         self._client = httpx.Client(
             base_url=self.base_url,
             timeout=self.timeout,
@@ -82,12 +84,12 @@ class ClienteBinance:
         return f"{query}&signature={firma}"
 
     def _respetar_peso_api(self, response: httpx.Response) -> None:
-        """Aplica una pausa preventiva cuando el consumo de peso supera el 80 % por minuto."""
-        if self._es_mock:
-            return
+        """Registra el peso consumido y aplica pausa preventiva al superar el 80 % por minuto."""
         peso_usado = response.headers.get("X-MBX-USED-WEIGHT-1M") or response.headers.get("X-SAPI-USED-IP-WEIGHT-1M")
-        if peso_usado and peso_usado.isdigit() and int(peso_usado) >= 950:
-            time.sleep(2.5)
+        if peso_usado and peso_usado.isdigit():
+            self.ultimo_peso_1m = int(peso_usado)
+            if not self._es_mock and self.ultimo_peso_1m >= 950:
+                time.sleep(2.5)
 
     def _ejecutar_con_reintentos(
         self,
@@ -146,6 +148,7 @@ class ClienteBinance:
                     codigo_binance=codigo_b,
                 )
 
+            self.total_peticiones += 1
             self._respetar_peso_api(respuesta)
             return cuerpo
 
