@@ -252,10 +252,11 @@ def test_flujo_completo_entradas_salidas_api_web_y_exportacion(
                 tx.valor_eur_comision = Decimal("1.00")
         db.commit()
 
-    # 1. Comprobar vista HTML /flujos y cumplimiento de reglas UI
+    # 1. Comprobar vista HTML /flujos, modal de notas y cumplimiento de reglas UI
     resp_html = client.get("/flujos")
     assert resp_html.status_code == 200
     assert "Entradas y Salidas de la Cuenta Binance" in resp_html.text
+    assert "Nota Manual de la Operación" in resp_html.text
     assert 'href="/flujos"' in resp_html.text
     assert "text-xs" not in resp_html.text
     assert "text-sm" not in resp_html.text
@@ -326,6 +327,36 @@ def test_flujo_completo_entradas_salidas_api_web_y_exportacion(
     )
     assert resp_toggle.status_code == 200
     assert "Pago a Tercero" in resp_toggle.text
+
+    # 5b. Guardar, buscar y eliminar nota manual vía HTMX y JSON
+    resp_nota = client.post(
+        f"/api/v1/flujos/{btc_ret['id']}/nota",
+        data={"nota": "Retiro a Ledger Nano X"},
+        headers={"HX-Request": "true"},
+    )
+    assert resp_nota.status_code == 200
+    assert "Con nota" in resp_nota.text
+    assert "Retiro a Ledger Nano X" in resp_nota.text
+
+    resp_busq_nota = client.get("/api/v1/flujos?q=Ledger")
+    assert resp_busq_nota.status_code == 200
+    assert resp_busq_nota.json()["total"] == 1
+
+    resp_borrar_nota = client.post(
+        f"/api/v1/flujos/{btc_ret['id']}/nota",
+        data={"nota": "   "},
+        headers={"HX-Request": "true"},
+    )
+    assert resp_borrar_nota.status_code == 200
+    assert "Con nota" not in resp_borrar_nota.text
+
+    assert (
+        client.post(
+            "/api/v1/flujos/999999/nota",
+            data={"nota": "inexistente"},
+        ).status_code
+        == 404
+    )
 
     # 6. Exportación CSV y Excel respetando filtro de sentido=SALIDA
     resp_csv = client.get("/api/v1/flujos/exportar/csv?sentido=SALIDA")

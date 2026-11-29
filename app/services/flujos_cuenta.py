@@ -261,7 +261,15 @@ def _construir_flujo_item(
                 metodo = tx.categoria_origen.removeprefix("Fiat ").strip()
             else:
                 metodo = tx.notas or "SEPA / Transferencia"
-        red = f"FIAT ({metodo})"
+        metodo_low = metodo.lower()
+        if "sepa" in metodo_low:
+            red = "FIAT · SEPA"
+        elif "bank transfer" in metodo_low or "transferencia" in metodo_low:
+            red = "FIAT · Transferencia"
+        elif "card" in metodo_low or "tarjeta" in metodo_low:
+            red = "FIAT · Tarjeta"
+        else:
+            red = f"FIAT · {metodo}"
         if sentido == "ENTRADA":
             origen_etiqueta = metodo
             destino_etiqueta = "Cuenta Binance Fiat / Spot"

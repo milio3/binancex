@@ -2,161 +2,278 @@
 {% block title %}Entradas y Salidas de la Cuenta — BinanceX{% endblock %}
 
 {% block content %}
-<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-  <div>
-    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
-      Entradas y Salidas de la Cuenta Binance
-    </h1>
-    <p class="text-base text-[#C4CBD4]">
-      Cargas Fiat, compras directas, depósitos cripto y retiros on-chain/off-chain con redes, direcciones, TxID y comisiones.
-    </p>
-  </div>
-</section>
+<div
+  x-data="{
+    modalAbierto: false,
+    txId: null,
+    notaTitulo: '',
+    notaTexto: '',
+    abrirModalNota(detalle) {
+      this.txId = detalle.id;
+      this.notaTitulo = detalle.titulo || '';
+      this.notaTexto = detalle.nota || '';
+      this.modalAbierto = true;
+      this.$nextTick(() => {
+        const form = this.$refs.formNota;
+        if (form && window.htmx) {
+          form.setAttribute('hx-post', `/api/v1/flujos/${this.txId}/nota`);
+          form.setAttribute('hx-target', `#fila-flujo-${this.txId}`);
+          window.htmx.process(form);
+        }
+        this.$refs.inputNota?.focus();
+      });
+    },
+    cerrarModalNota() {
+      this.modalAbierto = false;
+    }
+  }"
+  @abrir-modal-nota.window="abrirModalNota($event.detail)"
+  @keydown.escape.window="if (modalAbierto) cerrarModalNota()"
+  class="space-y-5"
+>
+  <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div>
+      <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
+        Entradas y Salidas de la Cuenta Binance
+      </h1>
+      <p class="text-base text-[#C4CBD4]">
+        Cargas Fiat, compras directas, depósitos cripto y retiros on-chain/off-chain con redes, direcciones, TxID, comisiones y notas.
+      </p>
+    </div>
+  </section>
 
-<!-- Sub-pestañas alternables + Barra de filtros HTMX -->
-<section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
-  <form
-    id="filtros-flujos"
-    hx-get="/api/v1/flujos/tabla"
-    hx-target="#panel-flujos"
-    hx-swap="outerHTML"
-    hx-indicator="#indicador-flujos"
-    hx-trigger="change, submit, keyup delay:350ms from:#flujo-q, keyup delay:350ms from:#flujo-moneda"
-    class="space-y-4"
-  >
-    <!-- Sub-pestañas Todas / Entradas / Salidas -->
-    <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
-      <div class="inline-flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#1A1D23] border border-white/10" role="radiogroup" aria-label="Sentido del flujo">
-        {% set tabs_sentido = [
-          ('TODAS', 'Todas las Operaciones'),
-          ('ENTRADA', 'Entradas a Binance'),
-          ('SALIDA', 'Salidas de Binance')
-        ] %}
-        {% for val, label_tab in tabs_sentido %}
-        <label class="cursor-pointer">
+  <!-- Sub-pestañas alternables + Barra de filtros HTMX -->
+  <section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
+    <form
+      id="filtros-flujos"
+      hx-get="/api/v1/flujos/tabla"
+      hx-target="#panel-flujos"
+      hx-swap="outerHTML"
+      hx-indicator="#indicador-flujos"
+      hx-trigger="change, submit, keyup delay:350ms from:#flujo-q, keyup delay:350ms from:#flujo-moneda"
+      class="space-y-4"
+    >
+      <!-- Sub-pestañas Todas / Entradas / Salidas -->
+      <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
+        <div class="inline-flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#1A1D23] border border-white/10" role="radiogroup" aria-label="Sentido del flujo">
+          {% set tabs_sentido = [
+            ('TODAS', 'Todas las Operaciones'),
+            ('ENTRADA', 'Entradas a Binance'),
+            ('SALIDA', 'Salidas de Binance')
+          ] %}
+          {% for val, label_tab in tabs_sentido %}
+          <label class="cursor-pointer">
+            <input
+              type="radio"
+              name="sentido"
+              value="{{ val }}"
+              class="peer sr-only"
+              {% if sentido == val %}checked{% endif %}
+            />
+            <span
+              class="inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[15px] font-semibold transition-all select-none
+              text-[#C4CBD4] hover:text-[#F0F2F5] hover:bg-[#282F38]
+              peer-focus-visible:ring-2 peer-focus-visible:ring-[#8AB4F8]
+              {% if val == 'ENTRADA' %}
+                peer-checked:bg-[#7DD9A5]/15 peer-checked:text-[#7DD9A5] peer-checked:ring-1 peer-checked:ring-inset peer-checked:ring-[#7DD9A5]/35
+              {% elif val == 'SALIDA' %}
+                peer-checked:bg-[#FF9292]/15 peer-checked:text-[#FF9292] peer-checked:ring-1 peer-checked:ring-inset peer-checked:ring-[#FF9292]/35
+              {% else %}
+                peer-checked:bg-[#8AB4F8]/15 peer-checked:text-[#8AB4F8] peer-checked:ring-1 peer-checked:ring-inset peer-checked:ring-[#8AB4F8]/35
+              {% endif %}"
+            >
+              {% if val == 'ENTRADA' %}
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5l-15 15m0 0h11.25m-11.25 0V8.25" />
+              </svg>
+              {% elif val == 'SALIDA' %}
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25" />
+              </svg>
+              {% else %}
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+              </svg>
+              {% endif %}
+              {{ label_tab }}
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+
+        <span id="indicador-flujos" class="htmx-indicator items-center gap-2 text-[15px] text-[#8AB4F8]">
+          Actualizando flujos...
+        </span>
+      </div>
+
+      <!-- Filtros granulares -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 items-end">
+        <div class="space-y-1.5">
+          <label for="flujo-anio" class="block text-[15px] font-medium text-[#C4CBD4]">Año</label>
+          <select id="flujo-anio" name="anio" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
+            <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Todos los años</option>
+            {% for a in anios %}
+            <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flujo-alcance" class="block text-[15px] font-medium text-[#C4CBD4]">Alcance</label>
+          <select id="flujo-alcance" name="alcance" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+            <option value="EXTERNO" {% if alcance == 'EXTERNO' %}selected{% endif %}>Solo Externos (Fiat + Cripto)</option>
+            <option value="CON_AIRDROPS" {% if alcance == 'CON_AIRDROPS' %}selected{% endif %}>Externos + Airdrops</option>
+            <option value="TODOS_INCL_EARN" {% if alcance == 'TODOS_INCL_EARN' %}selected{% endif %}>Todos (+ Airdrops y Earn)</option>
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flujo-canal" class="block text-[15px] font-medium text-[#C4CBD4]">Canal</label>
+          <select id="flujo-canal" name="canal" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+            <option value="" {% if not canal %}selected{% endif %}>Todos los canales</option>
+            <option value="FIAT" {% if canal == 'FIAT' %}selected{% endif %}>Fiat / SEPA / Tarjeta</option>
+            <option value="CRIPTO" {% if canal == 'CRIPTO' %}selected{% endif %}>Cripto (On-Chain + Off-Chain)</option>
+            <option value="CRIPTO_ONCHAIN" {% if canal == 'CRIPTO_ONCHAIN' %}selected{% endif %}>Solo On-Chain</option>
+            <option value="CRIPTO_OFFCHAIN" {% if canal == 'CRIPTO_OFFCHAIN' %}selected{% endif %}>Solo Off-Chain Binance</option>
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flujo-moneda" class="block text-[15px] font-medium text-[#C4CBD4]">Moneda / Token</label>
           <input
-            type="radio"
-            name="sentido"
-            value="{{ val }}"
-            class="peer sr-only"
-            {% if sentido == val %}checked{% endif %}
+            id="flujo-moneda"
+            name="moneda"
+            type="text"
+            value="{{ moneda }}"
+            placeholder="EUR, BTC, USDT..."
+            class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
           />
-          <span
-            class="inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[15px] font-semibold transition-all select-none
-            text-[#C4CBD4] hover:text-[#F0F2F5] hover:bg-[#282F38]
-            peer-focus-visible:ring-2 peer-focus-visible:ring-[#8AB4F8]
-            {% if val == 'ENTRADA' %}
-              peer-checked:bg-[#7DD9A5]/15 peer-checked:text-[#7DD9A5] peer-checked:border peer-checked:border-[#7DD9A5]/35
-            {% elif val == 'SALIDA' %}
-              peer-checked:bg-[#FF9292]/15 peer-checked:text-[#FF9292] peer-checked:border peer-checked:border-[#FF9292]/35
-            {% else %}
-              peer-checked:bg-[#8AB4F8]/15 peer-checked:text-[#8AB4F8] peer-checked:border peer-checked:border-[#8AB4F8]/35
-            {% endif %}"
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flujo-red" class="block text-[15px] font-medium text-[#C4CBD4]">Red / Método</label>
+          <select id="flujo-red" name="red" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+            <option value="">Todas las redes</option>
+            {% for r in redes_disponibles %}
+            <option value="{{ r }}" {% if red == r %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flujo-q" class="block text-[15px] font-medium text-[#C4CBD4]">Dirección / TxID / Nota</label>
+          <input
+            id="flujo-q"
+            name="q"
+            type="search"
+            value="{{ q }}"
+            placeholder="0x..., bc1..., nota..."
+            class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="flujo-tamano" class="block text-[15px] font-medium text-[#C4CBD4]">Filas / pág.</label>
+          <select id="flujo-tamano" name="tamano" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
+            <option value="15" {% if tamano == 15 %}selected{% endif %}>15 filas</option>
+            <option value="25" {% if tamano == 25 %}selected{% endif %}>25 filas</option>
+            <option value="50" {% if tamano == 50 %}selected{% endif %}>50 filas</option>
+            <option value="100" {% if tamano == 100 %}selected{% endif %}>100 filas</option>
+          </select>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  {% include "fragments/panel_flujos.html" %}
+
+  <!-- Modal ergonómico para añadir o editar nota manual en cualquier fila -->
+  <div
+    x-cloak
+    x-show="modalAbierto"
+    x-transition.opacity
+    @click.self="cerrarModalNota()"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="titulo-modal-nota"
+    class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-[#171A1F]/80 backdrop-blur-sm"
+  >
+    <div class="w-full max-w-xl bg-[#282F38] border border-white/15 rounded-2xl p-6 space-y-5 shadow-2xl">
+      <div class="flex items-start justify-between gap-4">
+        <div class="space-y-1">
+          <h2 id="titulo-modal-nota" class="text-xl font-semibold text-[#F0F2F5]">
+            Nota Manual de la Operación
+          </h2>
+          <p class="text-[15px] text-[#ADB6C2] tabular-nums" x-text="notaTitulo"></p>
+        </div>
+        <button
+          type="button"
+          @click="cerrarModalNota()"
+          aria-label="Cerrar ventana de nota"
+          class="w-11 h-11 rounded-lg bg-[#20252C] hover:bg-[#303844] border border-white/10 text-[#C4CBD4] hover:text-[#F0F2F5] inline-flex items-center justify-center cursor-pointer shrink-0"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form
+        x-ref="formNota"
+        method="post"
+        hx-swap="outerHTML"
+        x-init="$el.addEventListener('htmx:afterRequest', (e) => { if (e.detail && e.detail.successful) cerrarModalNota(); })"
+        class="space-y-5"
+      >
+        <div class="space-y-2">
+          <label for="input-nota-flujo" class="block text-base font-medium text-[#F0F2F5]">
+            Anotación personal (cartera origen/destino, motivo, referencia bancaria...)
+          </label>
+          <textarea
+            id="input-nota-flujo"
+            x-ref="inputNota"
+            name="nota"
+            rows="4"
+            x-model="notaTexto"
+            placeholder="Ej.: Retiro a Ledger Nano X personal · Confirmado on-chain..."
+            class="w-full p-4 rounded-xl bg-[#1A1D23] border border-white/15 text-base text-[#F0F2F5] placeholder-[#6D7785] leading-relaxed focus:outline-none focus:border-[#8AB4F8]"
+          ></textarea>
+          <p class="text-[15px] text-[#ADB6C2]">
+            La nota se conserva al recalcular y se incluye tanto en la búsqueda como al exportar a CSV / Excel.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <button
+            type="button"
+            x-show="notaTexto.trim().length > 0"
+            @click="notaTexto = ''; $nextTick(() => { if ($refs.formNota && window.htmx) window.htmx.trigger($refs.formNota, 'submit'); })"
+            class="h-11 px-4 rounded-lg bg-[#FF9292]/12 hover:bg-[#FF9292]/20 border border-[#FF9292]/30 text-[15px] font-medium text-[#FF9292] cursor-pointer"
           >
-            {% if val == 'ENTRADA' %}
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5l-15 15m0 0h11.25m-11.25 0V8.25" />
-            </svg>
-            {% elif val == 'SALIDA' %}
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25" />
-            </svg>
-            {% else %}
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
-            </svg>
-            {% endif %}
-            {{ label_tab }}
-          </span>
-        </label>
-        {% endfor %}
-      </div>
+            Borrar Nota
+          </button>
 
-      <span id="indicador-flujos" class="htmx-indicator items-center gap-2 text-[15px] text-[#8AB4F8]">
-        Actualizando flujos...
-      </span>
+          <div class="flex items-center gap-3 ml-auto">
+            <button
+              type="button"
+              @click="cerrarModalNota()"
+              class="h-11 px-5 rounded-lg bg-[#20252C] hover:bg-[#303844] border border-white/15 text-[15px] font-medium text-[#F0F2F5] cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              class="h-11 px-6 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold cursor-pointer transition-all"
+            >
+              Guardar Nota
+            </button>
+          </div>
+        </div>
+      </form>
     </div>
+  </div>
+</div>
 
-    <!-- Filtros granulares -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 items-end">
-      <div class="space-y-1.5">
-        <label for="flujo-anio" class="block text-[15px] font-medium text-[#C4CBD4]">Año</label>
-        <select id="flujo-anio" name="anio" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
-          <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Todos los años</option>
-          {% for a in anios %}
-          <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="flujo-alcance" class="block text-[15px] font-medium text-[#C4CBD4]">Alcance</label>
-        <select id="flujo-alcance" name="alcance" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
-          <option value="EXTERNO" {% if alcance == 'EXTERNO' %}selected{% endif %}>Solo Externos (Fiat + Cripto)</option>
-          <option value="CON_AIRDROPS" {% if alcance == 'CON_AIRDROPS' %}selected{% endif %}>Externos + Airdrops</option>
-          <option value="TODOS_INCL_EARN" {% if alcance == 'TODOS_INCL_EARN' %}selected{% endif %}>Todos (+ Airdrops y Earn)</option>
-        </select>
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="flujo-canal" class="block text-[15px] font-medium text-[#C4CBD4]">Canal</label>
-        <select id="flujo-canal" name="canal" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
-          <option value="" {% if not canal %}selected{% endif %}>Todos los canales</option>
-          <option value="FIAT" {% if canal == 'FIAT' %}selected{% endif %}>Fiat / SEPA / Tarjeta</option>
-          <option value="CRIPTO" {% if canal == 'CRIPTO' %}selected{% endif %}>Cripto (On-Chain + Off-Chain)</option>
-          <option value="CRIPTO_ONCHAIN" {% if canal == 'CRIPTO_ONCHAIN' %}selected{% endif %}>Solo On-Chain</option>
-          <option value="CRIPTO_OFFCHAIN" {% if canal == 'CRIPTO_OFFCHAIN' %}selected{% endif %}>Solo Off-Chain Binance</option>
-        </select>
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="flujo-moneda" class="block text-[15px] font-medium text-[#C4CBD4]">Moneda / Token</label>
-        <input
-          id="flujo-moneda"
-          name="moneda"
-          type="text"
-          value="{{ moneda }}"
-          placeholder="EUR, BTC, USDT..."
-          class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
-        />
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="flujo-red" class="block text-[15px] font-medium text-[#C4CBD4]">Red / Método</label>
-        <select id="flujo-red" name="red" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
-          <option value="">Todas las redes</option>
-          {% for r in redes_disponibles %}
-          <option value="{{ r }}" {% if red == r %}selected{% endif %}>{{ r }}</option>
-          {% endfor %}
-        </select>
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="flujo-q" class="block text-[15px] font-medium text-[#C4CBD4]">Dirección / TxID / Nota</label>
-        <input
-          id="flujo-q"
-          name="q"
-          type="search"
-          value="{{ q }}"
-          placeholder="0x..., bc1..., SEPA..."
-          class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
-        />
-      </div>
-
-      <div class="space-y-1.5">
-        <label for="flujo-tamano" class="block text-[15px] font-medium text-[#C4CBD4]">Filas / pág.</label>
-        <select id="flujo-tamano" name="tamano" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
-          <option value="15" {% if tamano == 15 %}selected{% endif %}>15 filas</option>
-          <option value="25" {% if tamano == 25 %}selected{% endif %}>25 filas</option>
-          <option value="50" {% if tamano == 50 %}selected{% endif %}>50 filas</option>
-          <option value="100" {% if tamano == 100 %}selected{% endif %}>100 filas</option>
-        </select>
-      </div>
-    </div>
-  </form>
-</section>
-
-{% include "fragments/panel_flujos.html" %}
 <script>
   window.copiarValorFlujo = function (boton) {
     const valor = boton?.dataset?.valor || "";

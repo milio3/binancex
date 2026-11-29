@@ -1,6 +1,6 @@
 """Endpoints REST v1, fragmentos HTMX y exportación para Entradas y Salidas."""
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -178,3 +178,32 @@ def alternar_traspaso_desde_flujos(
             context={"it": flujo},
         )
     return JSONResponse({"id": tx.id, "es_traspaso_propio": tx.es_traspaso_propio})
+
+
+@router.post("/{tx_id}/nota")
+def guardar_nota_flujo(
+    tx_id: int,
+    request: Request,
+    nota: str = Form(default=""),
+    db: Session = Depends(get_db),
+):
+    """Guarda o elimina una nota manual sobre una operación de entrada/salida."""
+    tx = db.get(TransaccionUnificada, tx_id)
+    if tx is None:
+        raise HTTPException(status_code=404, detail="Transacción no encontrada")
+
+    nota_limpia = nota.strip()
+    tx.notas = nota_limpia or None
+    logger.info("[FLUJOS] Nota %s en transacción #%d", "actualizada" if tx.notas else "eliminada", tx.id)
+    db.commit()
+
+    if "HX-Request" in request.headers:
+        flujo = obtener_flujo_por_id(db, tx_id)
+        if flujo is None:
+            raise HTTPException(status_code=404, detail="Flujo no encontrado")
+        return templates.TemplateResponse(
+            request=request,
+            name="fragments/fila_flujo.html",
+            context={"it": flujo},
+        )
+    return JSONResponse({"id": tx.id, "notas": tx.notas})
