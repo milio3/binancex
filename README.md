@@ -26,31 +26,20 @@ Herramienta local y soberana para extraer, conciliar, auditar y custodiar el 100
 
 ## Instalación en Windows
 
-### Opción 1: Descarga rápida desde Releases (Recomendada)
+### Opción 1: Descarga directa desde Releases (Recomendada, sin instalar nada previamente)
 
-1. **Instalar `uv` (gestor de entornos Python ultrarrápido):**
-   Abre **PowerShell** y ejecuta uno de estos dos comandos (solo la primera vez; `uv` descarga automáticamente Python 3.12+ si no lo tienes instalado):
+No necesitas tener instalado Python ni ninguna herramienta adicional:
 
-   ```powershell
-   winget install --id=astral-sh.uv -e
-   ```
-
-   *(Alternativa sin `winget`)*:
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-   ```
-
-   Cierra y vuelve a abrir la terminal tras instalar `uv`.
-
-2. **Descargar y descomprimir BinanceX:**
+1. **Descargar y descomprimir BinanceX:**
    - Ve a la sección [**Releases**](https://github.com/milio3/binancex/releases) y descarga `binancex-v1.0.0-windows.zip`.
    - Descomprime el archivo en una carpeta local (por ejemplo, `C:\BinanceX`).
 
-3. **Arrancar la aplicación:**
+2. **Arrancar la aplicación (instalación automática):**
    - Haz **doble clic en `iniciar.bat`** dentro de la carpeta descomprimida.
-   - La primera ejecución creará el entorno virtual automáticamente, generará tu archivo `.env` local a partir de `.env.example` y abrirá tu navegador en **`http://127.0.0.1:8050`**.
+   - Si tu equipo no tiene Python ni `uv`, el propio `iniciar.bat` los descargará e instalará automáticamente en el primer arranque, creará el entorno virtual aislado, generará tu archivo `.env` local y abrirá tu navegador en **`http://127.0.0.1:8050`**.
+   - Las siguientes veces abrirá en apenas un par de segundos.
 
-4. **Cargar tus datos de Binance:**
+3. **Cargar tus datos de Binance:**
    - **Vía API Read-Only:** pulsa el botón **Claves API** en el Panel Fiscal para guardar tu `BINANCE_API_KEY` y `BINANCE_API_SECRET` (solo permisos de lectura, sin trading ni retiros) directamente en tu `.env` local.
    - **Vía CSV (opcional o complementaria):** sube tus extractos de Binance (`.csv`, `.zip` o `.tar.gz`) desde el Paso 2 del Panel Fiscal.
    - Pulsa **Recalcular Libro Maestro y FIFO** (Paso 3) y explora tus informes.
