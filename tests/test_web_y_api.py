@@ -273,10 +273,10 @@ def test_maquetacion_ui_boveda_graficas_e_informes(entorno_aislado: dict[str, ob
     assert "Valor Total Cuenta al Cierre (EUR)" in resp_unificado.text
     assert "Resultado Neto FIFO" in resp_unificado.text
 
-    # Libro Maestro muestra 25 filas por defecto, paginador inferior y colores de tipo
+    # Libro Maestro muestra 12 filas por defecto para evitar scroll vertical, paginador inferior y colores de tipo
     resp_tx_page = client.get("/transacciones")
     assert resp_tx_page.status_code == 200
-    assert 'hx-get="/api/v1/transacciones/tabla?tamano=25"' in resp_tx_page.text
+    assert 'hx-get="/api/v1/transacciones/tabla?tamano=12"' in resp_tx_page.text
     resp_tx_tbl = client.get("/api/v1/transacciones/tabla")
     assert resp_tx_tbl.status_code == 200
     assert "Primera" in resp_tx_tbl.text

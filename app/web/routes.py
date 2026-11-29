@@ -170,7 +170,7 @@ def vista_flujos_cuenta(
         red=red,
         q=q,
         pagina=1,
-        tamano=25,
+        tamano=10,
     )
     return templates.TemplateResponse(
         request=request,

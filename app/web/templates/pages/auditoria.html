@@ -3,15 +3,15 @@
 
 {% block content %}
 <section>
-  <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Auditoría Matemática y Lotes FIFO Vivos</h1>
-  <p class="text-base text-[#C4CBD4]">
+  <h1 class="text-[26px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Auditoría Matemática y Lotes FIFO Vivos</h1>
+  <p class="text-[15px] text-[#ADB6C2] mt-0.5">
     Comprobación matemática de saldos, integridad SHA-256 de la bóveda y lotes FIFO restantes post-Binance.
   </p>
 </section>
 
 <!-- Estado técnico SQLite WAL, Bóveda SHA-256 y Coste Vivo -->
-<section class="grid grid-cols-1 md:grid-cols-3 gap-5">
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
+<section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1">
     <span class="text-[15px] font-medium text-[#C4CBD4]">Integridad SQLite WAL</span>
     <div class="text-2xl font-bold text-[#F0F2F5]">
       {% if estado_sqlite.ok %}OK ({{ estado_sqlite.journal_mode | upper }}){% else %}ERROR{% endif %}
@@ -19,7 +19,7 @@
     <p class="text-[15px] text-[#ADB6C2]">Errores FK: {{ estado_sqlite.foreign_key_errors }}</p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1">
     <span class="text-[15px] font-medium text-[#C4CBD4]">Bóveda Cruda SHA-256</span>
     <div class="text-2xl font-bold text-[#F0F2F5] tabular-nums">
       {{ estado_boveda.verificados_ok }} / {{ estado_boveda.total_registrados }} válidos
@@ -27,7 +27,7 @@
     <p class="text-[15px] text-[#ADB6C2]">Faltantes: {{ estado_boveda.faltantes | length }} · Corruptos: {{ estado_boveda.corruptos | length }}</p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1">
     <span class="text-[15px] font-medium text-[#C4CBD4]">Coste Base Vivo Post-Binance</span>
     <div class="text-2xl font-bold text-[#7DD9A5] tabular-nums font-mono dato-sensible">{{ coste_total_vivo }} €</div>
     <p class="text-[15px] text-[#ADB6C2]">Lotes activos abiertos: {{ total_lotes_vivos }}</p>
@@ -35,42 +35,50 @@
 </section>
 
 {% if diagnostico_global.total_descuadres > 0 %}
-<!-- Panel explicativo de por qué hay descuadres y opciones para resolverlos -->
-<section class="bg-[#20252C] border border-[#F2CC7D]/30 rounded-xl p-6 space-y-4">
+<!-- Panel explicativo plegable para no empujar la tabla fuera de la pantalla -->
+<section x-data="{ guiaAbierta: false }" class="bg-[#20252C] border border-[#F2CC7D]/30 rounded-xl p-4 space-y-3">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <h2 class="text-xl font-semibold text-[#F2CC7D]">
-        Diagnóstico de Descuadres ({{ diagnostico_global.total_descuadres }} activos) y Cómo Solucionarlo
+    <div class="min-w-0">
+      <h2 class="text-lg font-semibold text-[#F2CC7D]">
+        Diagnóstico de Descuadres ({{ diagnostico_global.total_descuadres }} activos)
       </h2>
       <p class="text-[15px] text-[#C4CBD4]">
         {% if not diagnostico_global.tiene_csv %}
-        Actualmente no hay ningún <strong>Extracto Anual CSV</strong> importado (0 apuntes CSV): el cálculo depende solo de la API de Binance, que omite pares antiguos/delistados, canjes y algunas compras Spot.
+        Sin <strong>Extracto Anual CSV</strong> importado: la API de Binance omite pares antiguos/delistados y algunos canjes.
         {% else %}
-        Hay {{ diagnostico_global.total_apuntes_csv }} apuntes CSV importados. Revisa abajo el motivo probable de cada moneda restante.
+        Hay {{ diagnostico_global.total_apuntes_csv }} apuntes CSV importados. Revisa abajo el motivo probable de cada moneda.
         {% endif %}
       </p>
     </div>
-    <a href="/" class="h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold inline-flex items-center gap-2 shadow-sm transition-all">
-      Subir Extracto CSV Anual
-    </a>
+    <div class="flex items-center gap-2.5 shrink-0">
+      <button
+        type="button"
+        @click="guiaAbierta = !guiaAbierta"
+        class="h-10 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#F2CC7D] cursor-pointer"
+        x-text="guiaAbierta ? 'Ocultar guía' : 'Cómo solucionarlo'"
+      ></button>
+      <a href="/" class="h-10 px-4 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold inline-flex items-center gap-2 shadow-sm transition-all">
+        Subir Extracto CSV
+      </a>
+    </div>
   </div>
 
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-[15px]">
-    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+  <div x-show="guiaAbierta" x-cloak class="grid grid-cols-1 md:grid-cols-3 gap-3 text-[15px]">
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-3.5 space-y-1">
       <div class="font-semibold text-[#F0F2F5]">1. Compras / Ventas Spot faltantes</div>
       <p class="text-[#ADB6C2]">
-        Aparecen saldos negativos cuando hubo retiros o permutas pero la API no devolvió la compra original.
-        <strong>Solución:</strong> Descarga en Binance <em>"Generar todos los extractos"</em> (.tar.gz/.csv) y súbelo en Extracción API + CSV.
+        Aparecen saldos negativos cuando la API no devolvió la compra original.
+        <strong>Solución:</strong> Descarga en Binance <em>"Generar todos los extractos"</em> (.tar.gz/.csv) y súbelo en el Panel Fiscal.
       </p>
     </div>
-    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-3.5 space-y-1">
       <div class="font-semibold text-[#F0F2F5]">2. Migraciones y Tokens UP/DOWN</div>
       <p class="text-[#ADB6C2]">
         Canjes como <code>NPXS→PUNDIX</code>, <code>MATIC→POL</code> o tokens apalancados retirados no figuran en Spot API.
         <strong>Solución:</strong> El CSV anual incluye los apuntes de migración/canje.
       </p>
     </div>
-    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-3.5 space-y-1">
       <div class="font-semibold text-[#F0F2F5]">3. Polvo residual y redondeos</div>
       <p class="text-[#ADB6C2]">
         Diferencias menores a <code>0.001</code> unidades (céntimos o fracciones de dust) no afectan al resultado fiscal AEAT.
@@ -81,14 +89,14 @@
 {% endif %}
 
 <!-- Pestañas con paginación HTMX para mantener la vista en una sola pantalla -->
-<section x-data="{ tab: '{{ tab_inicial | default("cuadres") }}' }" class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3">
-    <div class="flex items-center gap-2.5">
+<section x-data="{ tab: '{{ tab_inicial | default("cuadres") }}' }" class="bg-[#20252C] border border-white/10 rounded-xl p-4 space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+    <div class="flex flex-wrap items-center gap-2">
       <button
         type="button"
         @click="tab = 'cuadres'"
         :class="tab === 'cuadres' ? 'bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
-        class="h-11 px-5 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+        class="h-10 px-4 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
       >
         Comparativa de Saldos ({{ ctx_cuadres.total }})
       </button>
@@ -96,7 +104,7 @@
         type="button"
         @click="tab = 'lotes'"
         :class="tab === 'lotes' ? 'bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
-        class="h-11 px-5 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+        class="h-10 px-4 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
       >
         Lotes FIFO Vivos ({{ total_lotes_vivos }})
       </button>
@@ -104,7 +112,7 @@
         type="button"
         @click="tab = 'huecos'"
         :class="tab === 'huecos' ? 'bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
-        class="h-11 px-5 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+        class="h-10 px-4 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
       >
         Huecos FIFO ({{ ctx_huecos.total }})
       </button>
@@ -117,9 +125,9 @@
       hx-target="#contenedor-cuadres-tabla"
       hx-swap="outerHTML"
       hx-trigger="change, submit, keyup delay:300ms from:#auditoria-moneda-cuadre"
-      class="flex flex-wrap items-center gap-3"
+      class="flex flex-wrap items-center gap-2.5"
     >
-      <select name="estado" aria-label="Filtrar estado de cuadre" class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+      <select name="estado" aria-label="Filtrar estado de cuadre" class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
         <option value="">Todos los estados</option>
         <option value="CUADRADO">CUADRADO</option>
         <option value="DESCUADRE">DESCUADRE</option>
@@ -130,7 +138,7 @@
         type="text"
         name="moneda"
         placeholder="Filtrar moneda..."
-        class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
     </form>
 
@@ -141,14 +149,14 @@
       hx-target="#contenedor-lotes-tabla"
       hx-swap="outerHTML"
       hx-trigger="change, submit, keyup delay:300ms from:#auditoria-moneda-lote"
-      class="flex flex-wrap items-center gap-3"
+      class="flex flex-wrap items-center gap-2.5"
     >
       <input
         id="auditoria-moneda-lote"
         type="text"
         name="moneda"
         placeholder="Filtrar moneda de lote..."
-        class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
     </form>
 
@@ -159,14 +167,14 @@
       hx-target="#contenedor-huecos-tabla"
       hx-swap="outerHTML"
       hx-trigger="change, submit, keyup delay:300ms from:#auditoria-moneda-hueco"
-      class="flex flex-wrap items-center gap-3"
+      class="flex flex-wrap items-center gap-2.5"
     >
       <input
         id="auditoria-moneda-hueco"
         type="text"
         name="moneda"
         placeholder="Filtrar moneda de hueco..."
-        class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
     </form>
   </div>

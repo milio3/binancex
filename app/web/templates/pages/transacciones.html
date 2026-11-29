@@ -4,25 +4,25 @@
 {% block content %}
 <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
   <div>
-    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Libro Maestro de Transacciones</h1>
-    <p class="text-base text-[#C4CBD4]">
+    <h1 class="text-[26px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Libro Maestro de Transacciones</h1>
+    <p class="text-[15px] text-[#ADB6C2] mt-0.5">
       Operaciones consolidadas API + CSV ordenadas cronológicamente y coloreadas por naturaleza fiscal.
     </p>
   </div>
 </section>
 
-<!-- Barra de filtros HTMX (25 filas por defecto para aprovechar la pantalla) -->
+<!-- Barra de filtros HTMX (12 filas por defecto para ajustar a pantalla sin scroll) -->
 <section class="bg-[#20252C] border border-white/10 rounded-xl p-4">
   <form
     id="filtros-tx"
     hx-get="/api/v1/transacciones/tabla"
     hx-target="#contenedor-tabla-tx"
     hx-trigger="change, submit, keyup delay:350ms from:#filtro-q, keyup delay:350ms from:#filtro-moneda"
-    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 items-end"
+    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
   >
-    <div class="space-y-1.5">
+    <div class="space-y-1">
       <label for="filtro-anio" class="block text-[15px] font-medium text-[#C4CBD4]">Año Fiscal</label>
-      <select id="filtro-anio" name="anio" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+      <select id="filtro-anio" name="anio" class="w-full h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
         <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Todos los años</option>
         {% for a in anios %}
         <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
@@ -30,9 +30,9 @@
       </select>
     </div>
 
-    <div class="space-y-1.5">
+    <div class="space-y-1">
       <label for="filtro-tipo" class="block text-[15px] font-medium text-[#C4CBD4]">Tipo</label>
-      <select id="filtro-tipo" name="tipo" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+      <select id="filtro-tipo" name="tipo" class="w-full h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
         <option value="">Todos los tipos</option>
         {% for t in tipos %}
         <option value="{{ t }}">{{ t }}</option>
@@ -40,7 +40,7 @@
       </select>
     </div>
 
-    <div class="space-y-1.5">
+    <div class="space-y-1">
       <label for="filtro-moneda" class="block text-[15px] font-medium text-[#C4CBD4]">Moneda</label>
       <input
         id="filtro-moneda"
@@ -48,13 +48,13 @@
         type="text"
         value="{{ moneda_seleccionada or '' }}"
         placeholder="BTC, ETH, BNB..."
-        class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        class="w-full h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
     </div>
 
-    <div class="space-y-1.5">
+    <div class="space-y-1">
       <label for="filtro-origen" class="block text-[15px] font-medium text-[#C4CBD4]">Origen</label>
-      <select id="filtro-origen" name="origen" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+      <select id="filtro-origen" name="origen" class="w-full h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
         <option value="">Todos</option>
         <option value="CONCILIADO_API_CSV">Conciliado API + CSV</option>
         <option value="SOLO_API">Solo API</option>
@@ -62,24 +62,24 @@
       </select>
     </div>
 
-    <div class="space-y-1.5">
+    <div class="space-y-1">
       <label for="filtro-q" class="block text-[15px] font-medium text-[#C4CBD4]">Buscar TxID / Nota</label>
       <input
         id="filtro-q"
         name="q"
         type="search"
         placeholder="Buscar texto..."
-        class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        class="w-full h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
     </div>
 
-    <div class="space-y-1.5">
+    <div class="space-y-1">
       <label for="filtro-tamano" class="block text-[15px] font-medium text-[#C4CBD4]">Filas / pág.</label>
-      <select id="filtro-tamano" name="tamano" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
-        <option value="25" selected>25 filas</option>
+      <select id="filtro-tamano" name="tamano" class="w-full h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
+        <option value="12" selected>12 filas</option>
+        <option value="25">25 filas</option>
         <option value="50">50 filas</option>
         <option value="100">100 filas</option>
-        <option value="200">200 filas</option>
       </select>
     </div>
   </form>
@@ -87,10 +87,10 @@
 
 <div
   id="contenedor-tabla-tx"
-  hx-get="/api/v1/transacciones/tabla?tamano=25{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}{% if moneda_seleccionada %}&moneda={{ moneda_seleccionada }}{% endif %}"
+  hx-get="/api/v1/transacciones/tabla?tamano=12{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}{% if moneda_seleccionada %}&moneda={{ moneda_seleccionada }}{% endif %}"
   hx-trigger="load"
-  class="bg-[#20252C] border border-white/10 rounded-xl p-5"
+  class="bg-[#20252C] border border-white/10 rounded-xl p-4"
 >
-  <p class="text-base text-[#ADB6C2]">Cargando Libro Maestro...</p>
+  <p class="text-[15px] text-[#ADB6C2]">Cargando Libro Maestro...</p>
 </div>
 {% endblock %}

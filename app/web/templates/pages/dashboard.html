@@ -2,24 +2,24 @@
 {% block title %}Panel Fiscal y Custodia — BinanceX{% endblock %}
 
 {% block content %}
-<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
   <div>
-    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
+    <h1 class="text-[26px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
       Panel Fiscal y Custodia Binance
     </h1>
-    <p class="text-[15px] text-[#C4CBD4]">
+    <p class="text-[15px] text-[#ADB6C2] mt-0.5">
       Sincronización API Read-Only, complemento CSV de transacciones Binance, recálculo FIFO AEAT y custodia SHA-256.
     </p>
   </div>
 
   <div class="flex flex-wrap items-center gap-3 shrink-0">
-    <form method="get" action="/" class="flex items-center gap-2.5">
+    <form method="get" action="/" class="flex items-center gap-2">
       <label for="anio_dashboard" class="text-[15px] font-medium text-[#C4CBD4]">Ejercicio:</label>
       <select
         id="anio_dashboard"
         name="anio"
         onchange="this.form.submit()"
-        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
+        class="h-10 px-3.5 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
       >
         <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
         {% for a in anios %}
@@ -30,7 +30,7 @@
 
     <a
       href="/api/v1/informes/descargar/xlsx{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all"
+      class="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all"
     >
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -42,8 +42,8 @@
 
 <!-- Tarjetas KPI Hero con semántica positiva/negativa/neutral -->
 {% set rendimientos_totales = resumen.ingresos_earn_eur + resumen.ingresos_airdrops_otros_eur %}
-<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
+<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1.5">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Ganancia / Pérdida Neta FIFO</span>
       <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}bg-[#7DD9A5]/10 text-[#7DD9A5]{% else %}bg-[#FF9292]/10 text-[#FF9292]{% endif %}">
@@ -58,7 +58,7 @@
     </p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1.5">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Ingresos Earn y Airdrops</span>
       <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
@@ -73,7 +73,7 @@
     </p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1.5">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Comisiones Pagadas</span>
       <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
@@ -88,7 +88,7 @@
     </p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1.5">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Operaciones y Cuadre</span>
       {% if descuadres == 0 and resumen.huecos_fifo_detectados == 0 %}

@@ -2,7 +2,7 @@
   {% if archivos %}
   <ul class="divide-y divide-white/10 rounded-lg bg-[#1A1D23] border border-white/10">
     {% for arq in archivos %}
-    <li class="px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3 min-w-0 hover:bg-[#303844]/30 transition-colors">
+    <li class="px-4 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3 min-w-0 hover:bg-[#303844]/30 transition-colors">
       <div class="flex items-center gap-3 min-w-0">
         <span class="shrink-0 px-2.5 py-0.5 rounded-md text-[15px] font-medium {% if 'API' in arq.tipo_origen %}bg-[#8AB4F8]/10 text-[#8AB4F8]{% else %}bg-[#7DD9A5]/10 text-[#7DD9A5]{% endif %}">
           {{ arq.tipo_origen }}

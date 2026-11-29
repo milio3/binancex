@@ -50,3 +50,27 @@ body {
   user-select: none;
   transition: filter 0.15s ease;
 }
+
+/* Barras de desplazamiento discretas en modo oscuro mate */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #36404E #171A1F;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #171A1F;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #36404E;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #4B5768;
+}

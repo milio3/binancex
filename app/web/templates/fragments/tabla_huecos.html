@@ -1,31 +1,31 @@
-<div id="contenedor-huecos-tabla" class="space-y-4">
+<div id="contenedor-huecos-tabla" class="space-y-3">
   {% if huecos %}
-  <div class="overflow-x-auto">
+  <div class="overflow-x-auto rounded-lg border border-white/10 bg-[#1A1D23]">
     <table class="w-full text-left border-collapse">
       <thead>
-        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-          <th class="py-3 px-4 font-semibold">Fecha</th>
-          <th class="py-3 px-4 font-semibold">Moneda</th>
-          <th class="py-3 px-4 font-semibold">Operación / Origen</th>
-          <th class="py-3 px-4 font-semibold">Rol</th>
-          <th class="py-3 px-4 font-semibold text-right">Cantidad sin Lote</th>
-          <th class="py-3 px-4 font-semibold text-right">Valor EUR</th>
-          <th class="py-3 px-4 font-semibold text-right">Revisar</th>
+        <tr class="border-b border-white/15 bg-[#20252C] text-[15px] text-[#ADB6C2]">
+          <th class="py-2.5 px-4 font-semibold">Fecha</th>
+          <th class="py-2.5 px-4 font-semibold">Moneda</th>
+          <th class="py-2.5 px-4 font-semibold">Operación / Origen</th>
+          <th class="py-2.5 px-4 font-semibold">Rol</th>
+          <th class="py-2.5 px-4 font-semibold text-right">Cantidad sin Lote</th>
+          <th class="py-2.5 px-4 font-semibold text-right">Valor EUR</th>
+          <th class="py-2.5 px-4 font-semibold text-right">Revisar</th>
         </tr>
       </thead>
       <tbody>
         {% for h in huecos %}
-        <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
-          <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums whitespace-nowrap">{{ h.fecha }}</td>
-          <td class="py-2.5 px-4 text-base font-semibold text-[#F2CC7D]">{{ h.moneda }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-[#F0F2F5]">{{ h.tipo_evento }} · <span class="text-[#ADB6C2]">{{ h.categoria }}</span></td>
-          <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ h.rol }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#FF9292] tabular-nums font-mono dato-sensible">{{ h.cantidad | num }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono dato-sensible">{{ "%.4f"|format(h.valor_eur) }} €</td>
-          <td class="py-2.5 px-4 text-right whitespace-nowrap">
+        <tr class="h-11 border-b border-white/10 hover:bg-[#303844]/40">
+          <td class="py-2 px-4 text-[15px] text-[#ADB6C2] tabular-nums whitespace-nowrap">{{ h.fecha }}</td>
+          <td class="py-2 px-4 text-[15px] font-semibold text-[#F2CC7D]">{{ h.moneda }}</td>
+          <td class="py-2 px-4 text-[15px] text-[#F0F2F5]">{{ h.tipo_evento }} · <span class="text-[#ADB6C2]">{{ h.categoria }}</span></td>
+          <td class="py-2 px-4 text-[15px] text-[#C4CBD4]">{{ h.rol }}</td>
+          <td class="py-2 px-4 text-[15px] text-right text-[#FF9292] tabular-nums font-mono dato-sensible">{{ h.cantidad | num }}</td>
+          <td class="py-2 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono dato-sensible">{{ "%.4f"|format(h.valor_eur) }} €</td>
+          <td class="py-2 px-4 text-right whitespace-nowrap">
             <a
               href="/transacciones?anio={{ h.anio }}&moneda={{ h.moneda }}"
-              class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
+              class="inline-flex items-center h-8 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
             >
               Ver en Libro
             </a>
@@ -36,9 +36,9 @@
     </table>
   </div>
 
-  <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
-    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
-      {{ total }} huecos FIFO · Pág. {{ pagina }} / {{ total_paginas }}
+  <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      {{ total }} huecos FIFO · Pág. {{ pagina }}/{{ total_paginas }}
     </p>
     <div class="flex items-center gap-2">
       {% if pagina > 1 %}
@@ -47,7 +47,7 @@
         hx-get="/api/v1/auditoria/huecos-tabla?pagina={{ pagina - 1 }}&tamano={{ tamano }}&moneda={{ moneda }}"
         hx-target="#contenedor-huecos-tabla"
         hx-swap="outerHTML"
-        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        class="h-10 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
       >
         Anterior
       </button>
@@ -58,7 +58,7 @@
         hx-get="/api/v1/auditoria/huecos-tabla?pagina={{ pagina + 1 }}&tamano={{ tamano }}&moneda={{ moneda }}"
         hx-target="#contenedor-huecos-tabla"
         hx-swap="outerHTML"
-        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        class="h-10 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
       >
         Siguiente
       </button>
