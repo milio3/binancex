@@ -402,9 +402,20 @@ def obtener_datos_analiticos(
     db: Session,
     anio: int | None = None,
     moneda: str | None = None,
+    tipo: str | None = None,
+    solo_saldo: bool = False,
 ) -> dict[str, Any]:
     """Genera series agregadas y KPIs para el informe visual con gráficas SVG."""
     mon_filtro = moneda.strip().upper() if moneda and moneda.strip() else None
+    tipo_filtro = tipo.strip().upper() if tipo and tipo.strip() else None
+    mapa_grupos_tipo: dict[str, set[str]] = {
+        "ENTRADAS": {"DEPOSITO_FIAT", "DEPOSITO_CRIPTO", "COMPRA"},
+        "SALIDAS": {"RETIRO_FIAT", "RETIRO_CRIPTO", "VENTA"},
+        "TRADING": {"COMPRA", "VENTA", "PERMUTA", "CONVERSION_POLVO", "AJUSTE_OTRO"},
+        "PASIVOS": {"INGRESO_EARN", "INGRESO_AIRDROP", "REEMBOLSO_FEE"},
+        "INTERNOS": {"MOVIMIENTO_INTERNO"},
+    }
+    tipos_objetivo = mapa_grupos_tipo.get(tipo_filtro, {tipo_filtro}) if tipo_filtro else None
 
     q_tx = select(TransaccionUnificada)
     q_tr = select(TransmisionFifo)
@@ -420,9 +431,14 @@ def obtener_datos_analiticos(
             )
         )
         q_tr = q_tr.where(TransmisionFifo.moneda == mon_filtro)
+    if tipos_objetivo is not None:
+        q_tx = q_tx.where(TransaccionUnificada.tipo_evento.in_(tipos_objetivo))
 
     txs = list(db.scalars(q_tx).all())
     trs = list(db.scalars(q_tr).all())
+    if tipos_objetivo is not None:
+        tx_ids = {tx.id for tx in txs}
+        trs = [tr for tr in trs if tr.transaccion_id in tx_ids]
 
     ganancias_brutas = sum((t.ganancia_perdida_eur for t in trs if t.ganancia_perdida_eur > 0), Decimal("0"))
     perdidas_brutas = sum((t.ganancia_perdida_eur for t in trs if t.ganancia_perdida_eur < 0), Decimal("0"))
@@ -590,6 +606,8 @@ def obtener_datos_analiticos(
                 TransaccionUnificada.moneda_salida == mon_filtro,
             )
         )
+    if tipos_objetivo is not None:
+        q_fiat = q_fiat.where(TransaccionUnificada.tipo_evento.in_(tipos_objetivo))
     txs_fiat = list(db.scalars(q_fiat.order_by(TransaccionUnificada.fecha_utc.asc(), TransaccionUnificada.id.asc())).all())
 
     total_depositado_eur = Decimal("0")
@@ -658,6 +676,8 @@ def obtener_datos_analiticos(
 
         # Omitir monedas con saldo API 0 y coste FIFO 0 y sin presencia relevante
         if s_api == 0 and cant_fifo == 0:
+            continue
+        if solo_saldo and s_api <= 0:
             continue
 
         balances_activos.append(

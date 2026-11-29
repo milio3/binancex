@@ -50,6 +50,8 @@ def construir_contexto_balance_analitica(
     anio: int | None = None,
     divisa: str = "EUR",
     moneda: str | None = None,
+    tipo: str | None = None,
+    solo_saldo: bool = False,
     pag_meses: int = 1,
     pag_activos: int = 1,
     pag_anual: int = 1,
@@ -58,14 +60,23 @@ def construir_contexto_balance_analitica(
     """Prepara contexto unificado y paginado para Balance Mensual y Analítica Fiscal."""
     div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
     mon_sel = (moneda or "").strip().upper()
+    tipo_sel = (tipo or "").strip().upper()
     balance = obtener_balance_mensual(db, anio=anio, divisa=div)
-    analitica = obtener_datos_analiticos(db, anio=anio, moneda=mon_sel)
+    analitica = obtener_datos_analiticos(
+        db,
+        anio=anio,
+        moneda=mon_sel,
+        tipo=tipo_sel,
+        solo_saldo=solo_saldo,
+    )
     return {
         "balance": balance,
         "analitica": analitica,
         "anio_seleccionado": anio,
         "divisa_seleccionada": div,
         "moneda_seleccionada": mon_sel,
+        "tipo_seleccionado": tipo_sel,
+        "solo_saldo_seleccionado": solo_saldo,
         "p_meses": paginar_coleccion(balance["detalle_mensual"], pag_meses, tamano=9),
         "p_activos": paginar_coleccion(analitica["balances_activos"], pag_activos, tamano=9),
         "p_anual": paginar_coleccion(analitica["resumen_anual_monedas"], pag_anual, tamano=9),
@@ -90,6 +101,8 @@ def fragmento_panel_graficas(
     anio: str | None = Query(default=None),
     divisa: str = Query(default="EUR"),
     moneda: str | None = Query(default=None),
+    tipo: str | None = Query(default=None),
+    solo_saldo: bool = Query(default=False),
     pag_activos: int = Query(default=1, ge=1),
     pag_anual: int = Query(default=1, ge=1),
     pag_fiat: int = Query(default=1, ge=1),
@@ -102,6 +115,8 @@ def fragmento_panel_graficas(
         anio=anio_int,
         divisa=divisa,
         moneda=moneda,
+        tipo=tipo,
+        solo_saldo=solo_saldo,
         pag_activos=pag_activos,
         pag_anual=pag_anual,
         pag_fiat=pag_fiat,
@@ -142,6 +157,8 @@ def fragmento_panel_balance_analitica(
     anio: str | None = Query(default=None),
     divisa: str = Query(default="EUR"),
     moneda: str | None = Query(default=None),
+    tipo: str | None = Query(default=None),
+    solo_saldo: bool = Query(default=False),
     pag_meses: int = Query(default=1, ge=1),
     pag_activos: int = Query(default=1, ge=1),
     pag_anual: int = Query(default=1, ge=1),
@@ -155,6 +172,8 @@ def fragmento_panel_balance_analitica(
         anio=anio_int,
         divisa=divisa,
         moneda=moneda,
+        tipo=tipo,
+        solo_saldo=solo_saldo,
         pag_meses=pag_meses,
         pag_activos=pag_activos,
         pag_anual=pag_anual,

@@ -768,3 +768,14 @@ def test_claves_api_web_tab_huecos_y_balance_earn_y_trading(
         # Escala independiente: en febrero el valor de cierre (2000) alcanza 100.0%
         feb_graf = next(d for d in bal["datos_grafica"] if d["etiqueta"].startswith("Feb"))
         assert feb_graf["alt_balance_pct"] == 100.0
+
+    # 4. Filtros útiles en /balance y /api/v1/informes/balance-analitica (tipo y solo_saldo)
+    r_bal_page = client.get("/balance")
+    assert r_bal_page.status_code == 200
+    assert 'name="tipo"' in r_bal_page.text
+    assert 'name="solo_saldo"' in r_bal_page.text
+    assert "Limpiar filtros" in r_bal_page.text
+
+    r_trading = client.get("/api/v1/informes/balance-analitica?anio=2025&tipo=TRADING&solo_saldo=true")
+    assert r_trading.status_code == 200
+    assert "Resultado Neto FIFO" in r_trading.text

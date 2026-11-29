@@ -164,3 +164,8 @@ def test_construir_log_config_uvicorn_incluye_filtro_y_logger_binancex() -> None
     assert "binancex" in cfg["loggers"]
     # Validar que dictConfig acepta la configuración sin errores
     logging.config.dictConfig(cfg)
+
+
+def test_iniciar_bat_activa_autorecarga() -> None:
+    contenido = Path("iniciar.bat").read_text(encoding="utf-8")
+    assert "app.lanzador --recargar" in contenido

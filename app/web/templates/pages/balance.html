@@ -14,80 +14,118 @@
     </div>
   </section>
 
-  <!-- Botonera de 7 pestañas enfocadas + filtros HTMX ENCIMA de los KPIs -->
-  <section class="bg-[#20252C] border border-white/10 rounded-xl p-3.5">
-    <div class="flex flex-col 2xl:flex-row 2xl:items-center 2xl:justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-1.5">
-        {% set pestanas = [
-          ('mensual', 'Evolución Mensual'),
-          ('meses', 'Mes a Mes'),
-          ('fifo', 'Resultados FIFO'),
-          ('tipos', 'Tipos y Top Activos'),
-          ('activos', 'Saldos Actuales'),
-          ('anual', 'Resumen por Año'),
-          ('fiat', 'Movimientos Fiat (EUR)')
-        ] %}
-        {% for id_tab, tit_tab in pestanas %}
-        <button
-          type="button"
-          @click="seccion = '{{ id_tab }}'"
-          :class="seccion === '{{ id_tab }}' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
-          class="h-10 px-3.5 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+  <!-- Botonera de 7 pestañas + filtros útiles ENCIMA de los KPIs -->
+  <section class="bg-[#20252C] border border-white/10 rounded-xl p-3.5 space-y-3">
+    <div class="flex flex-wrap items-center gap-1.5 border-b border-white/10 pb-3">
+      {% set pestanas = [
+        ('mensual', 'Evolución Mensual'),
+        ('meses', 'Mes a Mes'),
+        ('fifo', 'Resultados FIFO'),
+        ('tipos', 'Tipos y Top Activos'),
+        ('activos', 'Saldos Actuales'),
+        ('anual', 'Resumen por Año'),
+        ('fiat', 'Movimientos Fiat (EUR)')
+      ] %}
+      {% for id_tab, tit_tab in pestanas %}
+      <button
+        type="button"
+        @click="seccion = '{{ id_tab }}'"
+        :class="seccion === '{{ id_tab }}' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
+        class="h-10 px-3.5 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+      >
+        {{ tit_tab }}
+      </button>
+      {% endfor %}
+    </div>
+
+    <form
+      id="filtros-balance-analitica"
+      x-ref="formFiltros"
+      hx-get="/api/v1/informes/balance-analitica"
+      hx-target="#panel-balance-analitica"
+      hx-swap="outerHTML"
+      hx-trigger="change"
+      class="flex flex-wrap items-center gap-x-4 gap-y-2.5"
+    >
+      <div class="flex items-center gap-2">
+        <label for="balance-anio" class="text-[15px] font-medium text-[#C4CBD4]">Ejercicio:</label>
+        <select
+          id="balance-anio"
+          name="anio"
+          class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
         >
-          {{ tit_tab }}
-        </button>
-        {% endfor %}
+          <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
+          {% for a in anios %}
+          <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
       </div>
 
-      <form
-        id="filtros-balance-analitica"
+      <div class="flex items-center gap-2">
+        <label for="balance-divisa" class="text-[15px] font-medium text-[#C4CBD4]">Divisa:</label>
+        <select
+          id="balance-divisa"
+          name="divisa"
+          class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] font-semibold"
+        >
+          <option value="EUR" {% if divisa_seleccionada == 'EUR' %}selected{% endif %}>EUR (€)</option>
+          <option value="USD" {% if divisa_seleccionada == 'USD' %}selected{% endif %}>USD ($)</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label for="balance-moneda" class="text-[15px] font-medium text-[#C4CBD4]">Activo:</label>
+        <select
+          id="balance-moneda"
+          name="moneda"
+          class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]"
+        >
+          <option value="" {% if not moneda_seleccionada %}selected{% endif %}>Todos</option>
+          {% for m in analitica.monedas_disponibles %}
+          <option value="{{ m }}" {% if moneda_seleccionada == m %}selected{% endif %}>{{ m }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label for="balance-tipo" class="text-[15px] font-medium text-[#C4CBD4]">Tipo:</label>
+        <select
+          id="balance-tipo"
+          name="tipo"
+          class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]"
+        >
+          {% set t_sel = tipo_seleccionado if tipo_seleccionado is defined else '' %}
+          <option value="" {% if not t_sel %}selected{% endif %}>Todos los tipos</option>
+          <option value="ENTRADAS" {% if t_sel == 'ENTRADAS' %}selected{% endif %}>Entradas (Depósitos / Compras)</option>
+          <option value="SALIDAS" {% if t_sel == 'SALIDAS' %}selected{% endif %}>Salidas (Retiros / Ventas)</option>
+          <option value="TRADING" {% if t_sel == 'TRADING' %}selected{% endif %}>Trading / Permutas / Bots</option>
+          <option value="PASIVOS" {% if t_sel == 'PASIVOS' %}selected{% endif %}>Earn / Airdrops / Rebates</option>
+          <option value="INTERNOS" {% if t_sel == 'INTERNOS' %}selected{% endif %}>Movimientos Internos / Bot</option>
+        </select>
+      </div>
+
+      <label class="inline-flex items-center gap-2 h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#C4CBD4] cursor-pointer">
+        <input
+          type="checkbox"
+          name="solo_saldo"
+          value="true"
+          {% if solo_saldo_seleccionado %}checked{% endif %}
+          class="w-4 h-4 accent-[#8AB4F8]"
+        />
+        Solo saldo &gt; 0
+      </label>
+
+      <button
+        type="button"
+        @click="$refs.formFiltros.reset()"
         hx-get="/api/v1/informes/balance-analitica"
         hx-target="#panel-balance-analitica"
         hx-swap="outerHTML"
-        hx-trigger="change"
-        class="flex flex-wrap items-center gap-2.5 shrink-0"
+        class="h-10 px-3.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#C4CBD4] ml-auto cursor-pointer"
       >
-        <div class="flex items-center gap-2">
-          <label for="balance-anio" class="text-[15px] font-medium text-[#C4CBD4]">Ejercicio:</label>
-          <select
-            id="balance-anio"
-            name="anio"
-            class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
-          >
-            <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
-            {% for a in anios %}
-            <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <label for="balance-divisa" class="text-[15px] font-medium text-[#C4CBD4]">Divisa:</label>
-          <select
-            id="balance-divisa"
-            name="divisa"
-            class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] font-semibold"
-          >
-            <option value="EUR" {% if divisa_seleccionada == 'EUR' %}selected{% endif %}>EUR (€)</option>
-            <option value="USD" {% if divisa_seleccionada == 'USD' %}selected{% endif %}>USD ($)</option>
-          </select>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <label for="balance-moneda" class="text-[15px] font-medium text-[#C4CBD4]">Activo:</label>
-          <select
-            id="balance-moneda"
-            name="moneda"
-            class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]"
-          >
-            <option value="" {% if not moneda_seleccionada %}selected{% endif %}>Todos</option>
-            {% for m in analitica.monedas_disponibles %}
-            <option value="{{ m }}" {% if moneda_seleccionada == m %}selected{% endif %}>{{ m }}</option>
-            {% endfor %}
-          </select>
-        </div>
-      </form>
-    </div>
+        Limpiar filtros
+      </button>
+    </form>
   </section>
 
   {% include "fragments/panel_balance_analitica.html" %}

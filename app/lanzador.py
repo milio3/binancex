@@ -92,7 +92,8 @@ def lanzar_aplicacion(
         print(f"Error: el puerto {puerto_efectivo} ya está ocupado por otro proceso.")
         return 1
 
-    print(f"Iniciando {cfg.NOMBRE_APP} v{cfg.VERSION} en {url_base} (entorno: {cfg.ENTORNO})...")
+    modo_recarga = " · autorecarga activa" if recargar else ""
+    print(f"Iniciando {cfg.NOMBRE_APP} v{cfg.VERSION} en {url_base} (entorno: {cfg.ENTORNO}{modo_recarga})...")
     print("Pulsa Ctrl+C para detener el servidor.")
 
     if abrir_navegador:

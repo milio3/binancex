@@ -190,9 +190,19 @@ def vista_graficas(
     anio: str | None = Query(default=None),
     moneda: str | None = Query(default=None),
     divisa: str = Query(default="EUR"),
+    tipo: str | None = Query(default=None),
+    solo_saldo: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    return vista_balance_mensual(request=request, anio=anio, divisa=divisa, moneda=moneda, db=db)
+    return vista_balance_mensual(
+        request=request,
+        anio=anio,
+        divisa=divisa,
+        moneda=moneda,
+        tipo=tipo,
+        solo_saldo=solo_saldo,
+        db=db,
+    )
 
 
 @router.get("/balance", response_class=HTMLResponse)
@@ -201,12 +211,21 @@ def vista_balance_mensual(
     anio: str | None = Query(default=None),
     divisa: str = Query(default="EUR"),
     moneda: str | None = Query(default=None),
+    tipo: str | None = Query(default=None),
+    solo_saldo: bool = Query(default=False),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     cfg = obtener_configuracion()
     anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
-    ctx = construir_contexto_balance_analitica(db, anio=anio_int, divisa=divisa, moneda=moneda)
+    ctx = construir_contexto_balance_analitica(
+        db,
+        anio=anio_int,
+        divisa=divisa,
+        moneda=moneda,
+        tipo=tipo,
+        solo_saldo=solo_saldo,
+    )
     return templates.TemplateResponse(
         request=request,
         name="pages/balance.html",
