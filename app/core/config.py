@@ -41,7 +41,7 @@ class Configuracion(BaseSettings):
     )
 
     NOMBRE_APP: str = "BinanceX"
-    VERSION: str = "0.5.0"
+    VERSION: str = "0.6.0"
     ENTORNO: str = "desarrollo"
     PUERTO_APP: int = 8050
     TZ: str = "Europe/Madrid"

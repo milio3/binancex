@@ -2,82 +2,107 @@
 {% block title %}Balance Mensual y Analítica Fiscal — BinanceX{% endblock %}
 
 {% block content %}
-<section class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-  <div>
+<div x-data="{ seccion: 'mensual' }" class="space-y-5">
+  <section>
     <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
       Balance Mensual y Analítica Fiscal
     </h1>
     <p class="text-base text-[#C4CBD4]">
-      Evolución patrimonial mes a mes (EUR/USD), resultados FIFO, balance por criptomoneda y movimientos Fiat en una sola vista.
+      Evolución patrimonial mes a mes (EUR/USD), resultados FIFO, saldos por activo y movimientos Fiat.
     </p>
-  </div>
+  </section>
 
-  <!-- Filtros HTMX unificados (Ejercicio, Divisa, Activo) -->
-  <form
-    id="filtros-balance-analitica"
-    hx-get="/api/v1/informes/balance-analitica"
-    hx-target="#panel-balance-analitica"
-    hx-swap="outerHTML"
-    hx-trigger="change"
-    class="flex flex-wrap items-center gap-3"
-  >
-    <div class="flex items-center gap-2">
-      <label for="balance-anio" class="text-[15px] font-medium text-[#C4CBD4]">Ejercicio:</label>
-      <select
-        id="balance-anio"
-        name="anio"
-        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
+  <!-- Botonera y filtros unificados ENCIMA de los KPIs -->
+  <section class="bg-[#20252C] border border-white/10 rounded-xl p-4 space-y-4">
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+      <!-- Pestañas de sección -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          @click="seccion = 'mensual'"
+          :class="seccion === 'mensual' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
+          class="h-11 px-4 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+        >
+          Evolución Mensual
+        </button>
+        <button
+          type="button"
+          @click="seccion = 'fifo'"
+          :class="seccion === 'fifo' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
+          class="h-11 px-4 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+        >
+          Resultados FIFO y Gráficas
+        </button>
+        <button
+          type="button"
+          @click="seccion = 'activos'"
+          :class="seccion === 'activos' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
+          class="h-11 px-4 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+        >
+          Saldos y Activos por Año
+        </button>
+        <button
+          type="button"
+          @click="seccion = 'fiat'"
+          :class="seccion === 'fiat' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
+          class="h-11 px-4 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+        >
+          Movimientos Fiat (EUR)
+        </button>
+      </div>
+
+      <!-- Filtros HTMX -->
+      <form
+        id="filtros-balance-analitica"
+        hx-get="/api/v1/informes/balance-analitica"
+        hx-target="#panel-balance-analitica"
+        hx-swap="outerHTML"
+        hx-trigger="change"
+        class="flex flex-wrap items-center gap-3"
       >
-        <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
-        {% for a in anios %}
-        <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
-        {% endfor %}
-      </select>
+        <div class="flex items-center gap-2">
+          <label for="balance-anio" class="text-[15px] font-medium text-[#C4CBD4]">Ejercicio:</label>
+          <select
+            id="balance-anio"
+            name="anio"
+            class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
+          >
+            <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
+            {% for a in anios %}
+            <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label for="balance-divisa" class="text-[15px] font-medium text-[#C4CBD4]">Divisa:</label>
+          <select
+            id="balance-divisa"
+            name="divisa"
+            class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] font-semibold"
+          >
+            <option value="EUR" {% if divisa_seleccionada == 'EUR' %}selected{% endif %}>Euros (EUR €)</option>
+            <option value="USD" {% if divisa_seleccionada == 'USD' %}selected{% endif %}>Dólares (USD $)</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label for="balance-moneda" class="text-[15px] font-medium text-[#C4CBD4]">Activo:</label>
+          <select
+            id="balance-moneda"
+            name="moneda"
+            class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]"
+          >
+            <option value="" {% if not moneda_seleccionada %}selected{% endif %}>Todos los activos</option>
+            {% for m in analitica.monedas_disponibles %}
+            <option value="{{ m }}" {% if moneda_seleccionada == m %}selected{% endif %}>{{ m }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </form>
     </div>
+  </section>
 
-    <div class="flex items-center gap-2">
-      <label for="balance-divisa" class="text-[15px] font-medium text-[#C4CBD4]">Divisa:</label>
-      <select
-        id="balance-divisa"
-        name="divisa"
-        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] font-semibold"
-      >
-        <option value="EUR" {% if divisa_seleccionada == 'EUR' %}selected{% endif %}>Euros (EUR €)</option>
-        <option value="USD" {% if divisa_seleccionada == 'USD' %}selected{% endif %}>Dólares (USD $)</option>
-      </select>
-    </div>
-
-    <div class="flex items-center gap-2">
-      <label for="balance-moneda" class="text-[15px] font-medium text-[#C4CBD4]">Activo:</label>
-      <select
-        id="balance-moneda"
-        name="moneda"
-        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]"
-      >
-        <option value="" {% if not moneda_seleccionada %}selected{% endif %}>Todos los activos</option>
-        {% for m in analitica.monedas_disponibles %}
-        <option value="{{ m }}" {% if moneda_seleccionada == m %}selected{% endif %}>{{ m }}</option>
-        {% endfor %}
-      </select>
-    </div>
-
-    <button
-      type="button"
-      hx-post="/api/v1/informes/actualizar-cierres"
-      hx-include="#filtros-balance-analitica"
-      hx-target="#panel-balance"
-      hx-swap="outerHTML"
-      hx-indicator="#spinner-cierres"
-      class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] inline-flex items-center gap-2 shadow-sm transition-all cursor-pointer"
-    >
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-      </svg>
-      <span>Actualizar Precios de Cierre</span>
-      <span id="spinner-cierres" class="htmx-indicator text-[#ADB6C2]">Cargando...</span>
-    </button>
-  </form>
-</section>
-
-{% include "fragments/panel_balance_analitica.html" %}
+  {% include "fragments/panel_balance_analitica.html" %}
+</div>
 {% endblock %}

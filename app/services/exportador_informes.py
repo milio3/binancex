@@ -94,8 +94,8 @@ def construir_tablas_informes(db: Session, anio: int | None = None) -> dict[str,
     hoja_1 = (
         ["Concepto Fiscal / Operativo", "Valor", "Observaciones AEAT"],
         [
-            ["Periodo Analizado", str(anio) if anio else "Histórico Completo", "Zona horaria Europe/Madrid"],
-            ["Fecha Generación", ahora_madrid().strftime("%Y-%m-%d %H:%M:%S"), "Hora oficial España"],
+            ["Periodo Analizado", str(anio) if anio else "Histórico Completo", "Método FIFO estricto AEAT"],
+            ["Fecha Generación", ahora_madrid().strftime("%Y-%m-%d %H:%M:%S"), "Hora local"],
             ["Total Transacciones Unificadas", resumen["total_transacciones"], "Libro Maestro consolidado"],
             ["Transmisiones FIFO (lotes consumidos)", resumen["total_transmisiones_fifo"], "Base del Ahorro"],
             ["Valor Total de Transmisión (EUR)", _float_o_str(resumen["valor_transmision_total_eur"]), "Casillas IRPF ganancias/pérdidas"],
@@ -572,7 +572,7 @@ def _renderizar_documento_html(
     <header class="banner">
       <div>
         <h1>{html.escape(titulo_doc)}</h1>
-        <p>{html.escape(subtitulo)} · Generado el {fecha_gen} (Europe/Madrid)</p>
+        <p>{html.escape(subtitulo)} · Generado el {fecha_gen}</p>
       </div>
       <div class="banner-meta">
         <span class="meta-chip">{len(tablas_render)} informe(s) · {total_registros} registros</span>
@@ -580,7 +580,7 @@ def _renderizar_documento_html(
       </div>
     </header>
     {"".join(secciones)}
-    <footer>BinanceX · Bóveda Documental y Motor Fiscal FIFO AEAT · Hora oficial Europe/Madrid</footer>
+    <footer>BinanceX · Bóveda Documental y Motor Fiscal FIFO AEAT</footer>
   </div>
 </body>
 </html>"""

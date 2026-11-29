@@ -1,405 +1,502 @@
 <div id="panel-graficas" class="space-y-6">
   {% set k = analitica.kpis %}
+  {% set pm_p = p_meses.pagina if p_meses is defined else 1 %}
+  {% set pa = p_activos if p_activos is defined else {'registros': analitica.balances_activos, 'total': analitica.balances_activos | length, 'pagina': 1, 'total_paginas': 1} %}
+  {% set pan = p_anual if p_anual is defined else {'registros': analitica.resumen_anual_monedas, 'total': analitica.resumen_anual_monedas | length, 'pagina': 1, 'total_paginas': 1} %}
+  {% set pf = p_fiat if p_fiat is defined else {'registros': analitica.resumen_fiat.movimientos, 'total': analitica.resumen_fiat.movimientos | length, 'pagina': 1, 'total_paginas': 1} %}
 
-  <!-- Fila de 4 KPIs organizados -->
-  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
-      <span class="text-[15px] font-medium text-[#C4CBD4]">Resultado Neto FIFO</span>
-      <div class="text-3xl font-bold tabular-nums font-mono {% if k.resultado_neto_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
-        {{ k.resultado_neto_eur }} €
-      </div>
-      <p class="text-[15px] text-[#ADB6C2] tabular-nums">
-        +{{ k.ganancias_brutas_eur }} € / {{ k.perdidas_brutas_eur }} €
-      </p>
-    </div>
-
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
-      <span class="text-[15px] font-medium text-[#C4CBD4]">Volumen Operado (Spot/Convert)</span>
-      <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-        {{ k.volumen_operado_eur }} €
-      </div>
-      <p class="text-[15px] text-[#ADB6C2] tabular-nums">
-        {{ k.total_operaciones }} operaciones · {{ k.total_transmisiones }} lotes FIFO
-      </p>
-    </div>
-
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
-      <span class="text-[15px] font-medium text-[#C4CBD4]">Rendimientos Earn y Airdrops</span>
-      <div class="text-3xl font-bold text-[#8AB4F8] tabular-nums font-mono">
-        {{ k.rendimientos_pasivos_eur }} €
-      </div>
-      <p class="text-[15px] text-[#ADB6C2]">Base imponible rendimientos</p>
-    </div>
-
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
-      <span class="text-[15px] font-medium text-[#C4CBD4]">Comisiones y Reembolsos</span>
-      <div class="text-3xl font-bold text-[#F2CC7D] tabular-nums font-mono">
-        {{ k.comisiones_eur }} €
-      </div>
-      <p class="text-[15px] text-[#ADB6C2] tabular-nums">
-        Reembolsos Rebates: {{ k.reembolsos_eur }} €
-      </p>
-    </div>
-  </section>
-
-  <!-- Fila 1: Gráfica principal de Evolución Temporal a ancho completo -->
-  <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-xl font-semibold text-[#F0F2F5]">
-          Evolución {% if anio_seleccionado %}Mensual ({{ anio_seleccionado }}){% else %}Anual{% endif %} en EUR
-        </h2>
-        <p class="text-[15px] text-[#ADB6C2]">
-          Comparativa de ganancias patrimoniales, pérdidas y rendimientos pasivos (Earn/Airdrops) por periodo.
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-5 text-[15px] text-[#C4CBD4]">
-        <span class="inline-flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#7DD9A5]"></span>Ganancias</span>
-        <span class="inline-flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#FF9292]"></span>Pérdidas</span>
-        <span class="inline-flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#8AB4F8]"></span>Earn</span>
-      </div>
-    </div>
-
-    {% if analitica.serie_temporal %}
-    <div class="min-h-[300px] flex items-end gap-4 pt-6 pb-3 px-4 bg-[#1A1D23] border border-white/10 rounded-lg overflow-x-auto">
-      {% for punto in analitica.serie_temporal %}
-      <div class="flex-1 min-w-[84px] h-full flex flex-col justify-end items-center gap-2">
-        <div class="w-full h-48 flex items-end justify-center gap-1.5 px-1">
-          <div
-            class="w-5 rounded-t bg-[#7DD9A5] transition-all"
-            style="height: {{ [punto.alt_ganancias_pct, 2.0] | max if punto.ganancias > 0 else 0 }}%;"
-            title="Ganancias {{ punto.etiqueta }}: {{ punto.ganancias }} €"
-          ></div>
-          <div
-            class="w-5 rounded-t bg-[#FF9292] transition-all"
-            style="height: {{ [punto.alt_perdidas_pct, 2.0] | max if punto.perdidas > 0 else 0 }}%;"
-            title="Pérdidas {{ punto.etiqueta }}: -{{ punto.perdidas }} €"
-          ></div>
-          <div
-            class="w-5 rounded-t bg-[#8AB4F8] transition-all"
-            style="height: {{ [punto.alt_pasivos_pct, 2.0] | max if punto.pasivos > 0 else 0 }}%;"
-            title="Earn/Airdrops {{ punto.etiqueta }}: {{ punto.pasivos }} €"
-          ></div>
+  <!-- Pestaña 2: Resultados FIFO y Gráficas -->
+  <div x-show="seccion === 'fifo'" x-cloak class="space-y-6">
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+      <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
+        <span class="text-[15px] font-medium text-[#C4CBD4]">Resultado Neto FIFO</span>
+        <div class="text-3xl font-bold tabular-nums font-mono {% if k.resultado_neto_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+          {{ k.resultado_neto_eur }} €
         </div>
-        <span class="text-[15px] font-semibold text-[#F0F2F5] tabular-nums">{{ punto.etiqueta }}</span>
-        <span class="text-[15px] tabular-nums font-mono {% if punto.neto >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
-          {% if punto.neto >= 0 %}+{% endif %}{{ punto.neto }} €
-        </span>
-      </div>
-      {% endfor %}
-    </div>
-    {% else %}
-    <div class="min-h-[280px] flex items-center justify-center bg-[#1A1D23] border border-white/10 rounded-lg text-base text-[#ADB6C2]">
-      Sin datos consolidados para este filtro.
-    </div>
-    {% endif %}
-  </section>
-
-  <!-- Fila 2: Compras y Movimientos Fiat (EUR) acumulados y detallados -->
-  {% set fiat = analitica.resumen_fiat %}
-  <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-xl font-semibold text-[#F0F2F5]">Compras y Movimientos Fiat (EUR)</h2>
-        <p class="text-[15px] text-[#ADB6C2]">
-          Resumen acumulado de depósitos SEPA, compras directas de criptomonedas con Fiat y ventas a EUR.
+        <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+          +{{ k.ganancias_brutas_eur }} € / {{ k.perdidas_brutas_eur }} €
         </p>
       </div>
-      <span class="px-2.5 py-0.5 rounded-md bg-[#8AB4F8]/10 text-[#8AB4F8] text-[15px] font-medium tabular-nums">
-        {{ fiat.total_movimientos }} movimientos Fiat
-      </span>
-    </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-      <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
-        <span class="text-[15px] text-[#ADB6C2]">Depositado en EUR (SEPA)</span>
-        <div class="text-2xl font-bold text-[#7DD9A5] tabular-nums font-mono">{{ fiat.total_depositado_eur }} €</div>
-      </div>
-      <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
-        <span class="text-[15px] text-[#ADB6C2]">Invertido en Compras Cripto</span>
-        <div class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono">{{ fiat.total_compras_fiat_eur }} €</div>
-      </div>
-      <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
-        <span class="text-[15px] text-[#ADB6C2]">Vendido Cripto a EUR</span>
-        <div class="text-2xl font-bold text-[#F2CC7D] tabular-nums font-mono">{{ fiat.total_ventas_fiat_eur }} €</div>
-      </div>
-      <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
-        <span class="text-[15px] text-[#ADB6C2]">Retirado a Banco (EUR)</span>
-        <div class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ fiat.total_retirado_eur }} €</div>
-      </div>
-    </div>
-
-    {% if fiat.movimientos %}
-    <div class="overflow-x-auto bg-[#1A1D23] border border-white/10 rounded-lg">
-      <table class="w-full text-left border-collapse">
-        <thead>
-          <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-            <th class="py-3 px-4 font-semibold">Fecha (Madrid)</th>
-            <th class="py-3 px-4 font-semibold">Operación</th>
-            <th class="py-3 px-4 font-semibold">Moneda que Entra</th>
-            <th class="py-3 px-4 font-semibold">Moneda que Sale</th>
-            <th class="py-3 px-4 font-semibold">Comisión</th>
-            <th class="py-3 px-4 font-semibold text-right">Importe EUR</th>
-            <th class="py-3 px-4 font-semibold">Método / Origen</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for m in fiat.movimientos %}
-          <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
-            <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ m.fecha }}</td>
-            <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5]">{{ m.tipo_legible }}</td>
-            <td class="py-2.5 px-4 whitespace-nowrap">
-              {% if m.moneda_entrada %}
-              <span class="inline-flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-[#1E2A24] text-[#98C9A3] text-[15px] font-semibold">{{ m.moneda_entrada }}</span>
-                <span class="text-[15px] text-[#98C9A3] tabular-nums font-mono">+{{ m.cantidad_entrada }}</span>
-              </span>
-              {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
-            </td>
-            <td class="py-2.5 px-4 whitespace-nowrap">
-              {% if m.moneda_salida %}
-              <span class="inline-flex items-center gap-2">
-                <span class="px-2 py-0.5 rounded bg-[#2B2122] text-[#D99B9B] text-[15px] font-semibold">{{ m.moneda_salida }}</span>
-                <span class="text-[15px] text-[#D99B9B] tabular-nums font-mono">-{{ m.cantidad_salida }}</span>
-              </span>
-              {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
-            </td>
-            <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums font-mono">
-              {% if m.moneda_comision %}{{ m.cantidad_comision }} {{ m.moneda_comision }}{% else %}—{% endif %}
-            </td>
-            <td class="py-2.5 px-4 text-[15px] text-right font-semibold text-[#F0F2F5] tabular-nums font-mono">{{ m.valor_eur }} €</td>
-            <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ m.categoria }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
-      No hay depósitos, retiros ni compras/ventas directas en EUR para el filtro seleccionado.
-    </p>
-    {% endif %}
-  </section>
-
-  <!-- Fila 3: Balance Final por Criptomoneda (Saldo Real API + Coste FIFO Vivo) -->
-  {% set rbal = analitica.resumen_balances %}
-  <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-xl font-semibold text-[#F0F2F5]">Balance Final por Criptomoneda</h2>
-        <p class="text-[15px] text-[#ADB6C2]">
-          Saldo real actual en Binance (Spot + Earn + Funding) junto a tu inventario FIFO vivo y estado de cuadre.
+      <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
+        <span class="text-[15px] font-medium text-[#C4CBD4]">Volumen Operado (Spot/Convert)</span>
+        <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
+          {{ k.volumen_operado_eur }} €
+        </div>
+        <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+          {{ k.total_operaciones }} operaciones · {{ k.total_transmisiones }} lotes FIFO
         </p>
       </div>
-      <div class="flex flex-wrap items-center gap-3 text-[15px]">
-        <span class="px-2.5 py-0.5 rounded-md bg-[#7DD9A5]/10 text-[#7DD9A5] tabular-nums">
-          {{ rbal.activos_con_saldo_api }} con saldo real
-        </span>
-        <span class="px-2.5 py-0.5 rounded-md bg-[#8AB4F8]/10 text-[#8AB4F8] tabular-nums font-mono">
-          Coste FIFO vivo: {{ rbal.coste_vivo_total_eur }} €
-        </span>
-        {% if rbal.activos_descuadre > 0 %}
-        <a href="/auditoria" class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-[#F2CC7D]/40 text-[#F2CC7D] font-medium shadow-sm transition-all tabular-nums">
-          {{ rbal.activos_descuadre }} descuadres (ver causas)
-        </a>
-        {% endif %}
+
+      <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
+        <span class="text-[15px] font-medium text-[#C4CBD4]">Rendimientos Earn y Airdrops</span>
+        <div class="text-3xl font-bold text-[#8AB4F8] tabular-nums font-mono">
+          {{ k.rendimientos_pasivos_eur }} €
+        </div>
+        <p class="text-[15px] text-[#ADB6C2]">Base imponible rendimientos</p>
       </div>
-    </div>
 
-    {% if analitica.balances_activos %}
-    <div class="overflow-x-auto bg-[#1A1D23] border border-white/10 rounded-lg max-h-[460px] overflow-y-auto">
-      <table class="w-full text-left border-collapse">
-        <thead class="sticky top-0 bg-[#1A1D23] z-10">
-          <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-            <th class="py-3 px-4 font-semibold">Cripto</th>
-            <th class="py-3 px-4 font-semibold text-right">Saldo Real Binance</th>
-            <th class="py-3 px-4 font-semibold text-right">Spot / Earn / Funding</th>
-            <th class="py-3 px-4 font-semibold text-right">Inventario FIFO</th>
-            <th class="py-3 px-4 font-semibold text-right">Coste Vivo EUR</th>
-            <th class="py-3 px-4 font-semibold">Peso FIFO</th>
-            <th class="py-3 px-4 font-semibold">Cuadre</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for b in analitica.balances_activos %}
-          <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
-            <td class="py-2.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ b.moneda }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-right font-semibold tabular-nums font-mono {% if b.saldo_api_num > 0 %}text-[#7DD9A5]{% else %}text-[#ADB6C2]{% endif %}">
-              {{ b.saldo_api }}
-            </td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono">
-              {{ b.saldo_spot }} / {{ b.saldo_earn }} / {{ b.saldo_funding }}
-            </td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ b.cantidad_fifo }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ b.coste_vivo_eur }} €</td>
-            <td class="py-2.5 px-4 w-36">
-              <div class="w-full h-2.5 rounded-full bg-[#282F38] overflow-hidden">
-                <div class="h-full rounded-full bg-[#8AB4F8]" style="width: {{ [b.ancho_coste_pct, 2.0] | max if b.coste_vivo_eur > 0 else 0 }}%;"></div>
-              </div>
-            </td>
-            <td class="py-2.5 px-4">
-              {% if b.estado_cuadre == 'CUADRADO' %}
-              <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#1E2A24] text-[#98C9A3]">
-                <span class="w-2 h-2 rounded-full bg-[#6FB382]"></span>Cuadrado
-              </span>
-              {% elif b.estado_cuadre == 'DESCUADRE' %}
-              <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#2B2122] text-[#D99B9B]">
-                <span class="w-2 h-2 rounded-full bg-[#C47878]"></span>Descuadre
-              </span>
-              {% else %}
-              <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[15px] font-medium bg-[#232A34] text-[#9FB3C8]">
-                <span class="w-2 h-2 rounded-full bg-[#7B98B8]"></span>{{ b.estado_cuadre }}
-              </span>
-              {% endif %}
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
-      No hay saldos reales ni lotes FIFO vivos registrados todavía.
-    </p>
-    {% endif %}
-  </section>
-
-  <!-- Fila 4: Movimientos acumulados por Año y Moneda (Entradas, Salidas y Resultado) -->
-  <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h2 class="text-xl font-semibold text-[#F0F2F5]">Movimientos por Año y Moneda</h2>
-        <p class="text-[15px] text-[#ADB6C2]">
-          Resumen anual de unidades que entran y salen por cada moneda. Haz clic en <strong>Ver detalle</strong> para abrir el listado exacto de ese año y moneda.
+      <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-2">
+        <span class="text-[15px] font-medium text-[#C4CBD4]">Comisiones y Reembolsos</span>
+        <div class="text-3xl font-bold text-[#F2CC7D] tabular-nums font-mono">
+          {{ k.comisiones_eur }} €
+        </div>
+        <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+          Reembolsos Rebates: {{ k.reembolsos_eur }} €
         </p>
       </div>
-      <span class="px-2.5 py-0.5 rounded-md bg-white/5 text-[#ADB6C2] text-[15px] font-medium tabular-nums">
-        {{ analitica.resumen_anual_monedas | length }} registros año/moneda
-      </span>
-    </div>
+    </section>
 
-    {% if analitica.resumen_anual_monedas %}
-    <div class="overflow-x-auto bg-[#1A1D23] border border-white/10 rounded-lg max-h-[460px] overflow-y-auto">
-      <table class="w-full text-left border-collapse">
-        <thead class="sticky top-0 bg-[#1A1D23] z-10">
-          <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-            <th class="py-3 px-4 font-semibold">Año</th>
-            <th class="py-3 px-4 font-semibold">Moneda</th>
-            <th class="py-3 px-4 font-semibold text-right">Ops</th>
-            <th class="py-3 px-4 font-semibold text-right">Total Entra (+)</th>
-            <th class="py-3 px-4 font-semibold text-right">Total Sale (-)</th>
-            <th class="py-3 px-4 font-semibold text-right">Balance Año</th>
-            <th class="py-3 px-4 font-semibold text-right">Volumen EUR</th>
-            <th class="py-3 px-4 font-semibold text-right">Resultado FIFO</th>
-            <th class="py-3 px-4 font-semibold text-right">Detalle</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for r in analitica.resumen_anual_monedas %}
-          <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
-            <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5] tabular-nums">{{ r.anio }}</td>
-            <td class="py-2.5 px-4 text-base font-semibold text-[#8AB4F8]">{{ r.moneda }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ r.num_ops }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#98C9A3] tabular-nums font-mono">+{{ r.total_entra }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#D99B9B] tabular-nums font-mono">-{{ r.total_sale }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ r.neto_unidades }}</td>
-            <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ r.valor_eur }} €</td>
-            <td class="py-2.5 px-4 text-[15px] text-right tabular-nums font-mono {% if r.ganancia_fifo_eur >= 0 %}text-[#98C9A3]{% else %}text-[#D99B9B]{% endif %}">
-              {% if r.ganancia_fifo_eur >= 0 %}+{% endif %}{{ r.ganancia_fifo_eur }} €
-            </td>
-            <td class="py-2.5 px-4 text-right whitespace-nowrap">
-              <a
-                href="/transacciones?anio={{ r.anio }}&moneda={{ r.moneda }}"
-                class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
-              >
-                Ver detalle
-              </a>
-            </td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% else %}
-    <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
-      No hay movimientos registrados para este filtro.
-    </p>
-    {% endif %}
-  </section>
-
-  <!-- Fila 5: Distribución de Operaciones y Top Activos en 2 columnas equilibradas -->
-  <section class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-    <!-- Columna 1: Distribución de Operaciones (Donut SVG) -->
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5 min-w-0">
-      <h2 class="text-xl font-semibold text-[#F0F2F5]">Distribución por Tipo de Operación</h2>
-      {% if analitica.distribucion_tipos %}
-      <div class="min-h-[300px] flex flex-col sm:flex-row items-center gap-8 bg-[#1A1D23] border border-white/10 rounded-lg p-6">
-        <svg viewBox="0 0 140 140" class="w-44 h-44 shrink-0" role="img" aria-label="Gráfico circular de tipos de operación">
-          <circle cx="70" cy="70" r="54" fill="none" stroke="#282F38" stroke-width="18" />
-          <g transform="rotate(-90 70 70)">
-            {% for seg in analitica.distribucion_tipos %}
-            <circle
-              cx="70"
-              cy="70"
-              r="54"
-              fill="none"
-              stroke="{{ seg.color }}"
-              stroke-width="18"
-              stroke-dasharray="{{ seg.dasharray }}"
-              stroke-dashoffset="{{ seg.dashoffset }}"
-            />
-            {% endfor %}
-          </g>
-          <text x="70" y="67" text-anchor="middle" fill="#F0F2F5" font-size="18" font-weight="700" class="tabular-nums">{{ k.total_operaciones }}</text>
-          <text x="70" y="88" text-anchor="middle" fill="#ADB6C2" font-size="15">ops</text>
-        </svg>
-
-        <ul class="flex-1 w-full space-y-3 min-w-0">
-          {% for seg in analitica.distribucion_tipos %}
-          <li class="flex items-center justify-between gap-3 text-[15px]">
-            <span class="inline-flex items-center gap-2.5 text-[#F0F2F5] min-w-0">
-              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background-color: {{ seg.color }};"></span>
-              <span class="truncate">{{ seg.etiqueta }}</span>
-            </span>
-            <span class="text-[#ADB6C2] tabular-nums shrink-0 font-mono">
-              {{ seg.cantidad }} · {{ seg.porcentaje }}%
-            </span>
-          </li>
-          {% endfor %}
-        </ul>
+    <!-- Gráfica principal de Evolución Temporal -->
+    <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-semibold text-[#F0F2F5]">
+            Evolución {% if anio_seleccionado %}Mensual ({{ anio_seleccionado }}){% else %}Anual{% endif %} en EUR
+          </h2>
+          <p class="text-[15px] text-[#ADB6C2]">
+            Comparativa de ganancias patrimoniales, pérdidas y rendimientos pasivos (Earn/Airdrops) por periodo.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-5 text-[15px] text-[#C4CBD4]">
+          <span class="inline-flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#7DD9A5]"></span>Ganancias</span>
+          <span class="inline-flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#FF9292]"></span>Pérdidas</span>
+          <span class="inline-flex items-center gap-2"><span class="w-3.5 h-3.5 rounded-sm bg-[#8AB4F8]"></span>Earn</span>
+        </div>
       </div>
-      {% else %}
-      <div class="min-h-[300px] flex items-center justify-center bg-[#1A1D23] border border-white/10 rounded-lg text-base text-[#ADB6C2]">
-        Sin operaciones para mostrar.
-      </div>
-      {% endif %}
-    </div>
 
-    <!-- Columna 2: Top Activos por Volumen EUR (Barras horizontales sin desbordamiento) -->
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5 min-w-0">
-      <h2 class="text-xl font-semibold text-[#F0F2F5]">Top Activos (Valor EUR)</h2>
-      {% if analitica.top_activos %}
-      <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-6 space-y-4">
-        {% for act in analitica.top_activos %}
-        <div class="space-y-1.5">
-          <div class="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
-            <span class="inline-flex items-baseline gap-2.5">
-              <span class="text-base font-semibold text-[#F0F2F5]">{{ act.moneda }}</span>
-              <span class="text-[15px] text-[#ADB6C2]">{{ act.operaciones }} ops</span>
-            </span>
-            <span class="text-base text-[#F0F2F5] font-mono">{{ act.volumen_eur }} €</span>
+      {% if analitica.serie_temporal %}
+      <div class="min-h-[300px] flex items-end gap-4 pt-6 pb-3 px-4 bg-[#1A1D23] border border-white/10 rounded-lg overflow-x-auto">
+        {% for punto in analitica.serie_temporal %}
+        <div class="flex-1 min-w-[84px] h-full flex flex-col justify-end items-center gap-2">
+          <div class="w-full h-48 flex items-end justify-center gap-1.5 px-1">
+            <div
+              class="w-5 rounded-t bg-[#7DD9A5] transition-all"
+              style="height: {{ [punto.alt_ganancias_pct, 2.0] | max if punto.ganancias > 0 else 0 }}%;"
+              title="Ganancias {{ punto.etiqueta }}: {{ punto.ganancias }} €"
+            ></div>
+            <div
+              class="w-5 rounded-t bg-[#FF9292] transition-all"
+              style="height: {{ [punto.alt_perdidas_pct, 2.0] | max if punto.perdidas > 0 else 0 }}%;"
+              title="Pérdidas {{ punto.etiqueta }}: -{{ punto.perdidas }} €"
+            ></div>
+            <div
+              class="w-5 rounded-t bg-[#8AB4F8] transition-all"
+              style="height: {{ [punto.alt_pasivos_pct, 2.0] | max if punto.pasivos > 0 else 0 }}%;"
+              title="Earn/Airdrops {{ punto.etiqueta }}: {{ punto.pasivos }} €"
+            ></div>
           </div>
-          <div class="w-full h-3 rounded-full bg-[#282F38] overflow-hidden">
-            <div class="h-full rounded-full bg-[#8AB4F8]" style="width: {{ [act.ancho_pct, 3.0] | max }}%;"></div>
-          </div>
+          <span class="text-[15px] font-semibold text-[#F0F2F5] tabular-nums">{{ punto.etiqueta }}</span>
+          <span class="text-[15px] tabular-nums font-mono {% if punto.neto >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+            {% if punto.neto >= 0 %}+{% endif %}{{ punto.neto }} €
+          </span>
         </div>
         {% endfor %}
       </div>
       {% else %}
-      <div class="min-h-[300px] flex items-center justify-center bg-[#1A1D23] border border-white/10 rounded-lg text-base text-[#ADB6C2]">
-        Ejecuta la consolidación primero.
+      <div class="min-h-[280px] flex items-center justify-center bg-[#1A1D23] border border-white/10 rounded-lg text-base text-[#ADB6C2]">
+        Sin datos consolidados para este filtro.
       </div>
       {% endif %}
-    </div>
-  </section>
+    </section>
+
+    <!-- Distribución de Operaciones y Top Activos en 2 columnas -->
+    <section class="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5 min-w-0">
+        <h2 class="text-xl font-semibold text-[#F0F2F5]">Distribución por Tipo de Operación</h2>
+        {% if analitica.distribucion_tipos %}
+        <div class="min-h-[300px] flex flex-col sm:flex-row items-center gap-8 bg-[#1A1D23] border border-white/10 rounded-lg p-6">
+          <svg viewBox="0 0 140 140" class="w-44 h-44 shrink-0" role="img" aria-label="Gráfico circular de tipos de operación">
+            <circle cx="70" cy="70" r="54" fill="none" stroke="#282F38" stroke-width="18" />
+            <g transform="rotate(-90 70 70)">
+              {% for seg in analitica.distribucion_tipos %}
+              <circle
+                cx="70"
+                cy="70"
+                r="54"
+                fill="none"
+                stroke="{{ seg.color }}"
+                stroke-width="18"
+                stroke-dasharray="{{ seg.dasharray }}"
+                stroke-dashoffset="{{ seg.dashoffset }}"
+              />
+              {% endfor %}
+            </g>
+            <text x="70" y="67" text-anchor="middle" fill="#F0F2F5" font-size="18" font-weight="700" class="tabular-nums">{{ k.total_operaciones }}</text>
+            <text x="70" y="88" text-anchor="middle" fill="#ADB6C2" font-size="15">ops</text>
+          </svg>
+
+          <ul class="flex-1 w-full space-y-3 min-w-0">
+            {% for seg in analitica.distribucion_tipos %}
+            <li class="flex items-center justify-between gap-3 text-[15px]">
+              <span class="inline-flex items-center gap-2.5 text-[#F0F2F5] min-w-0">
+                <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background-color: {{ seg.color }};"></span>
+                <span class="truncate">{{ seg.etiqueta }}</span>
+              </span>
+              <span class="text-[#ADB6C2] tabular-nums shrink-0 font-mono">
+                {{ seg.cantidad }} · {{ seg.porcentaje }}%
+              </span>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% else %}
+        <div class="min-h-[300px] flex items-center justify-center bg-[#1A1D23] border border-white/10 rounded-lg text-base text-[#ADB6C2]">
+          Sin operaciones para mostrar.
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5 min-w-0">
+        <h2 class="text-xl font-semibold text-[#F0F2F5]">Top Activos (Valor EUR)</h2>
+        {% if analitica.top_activos %}
+        <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-6 space-y-4">
+          {% for act in analitica.top_activos %}
+          <div class="space-y-1.5">
+            <div class="flex flex-wrap items-baseline justify-between gap-2 tabular-nums">
+              <span class="inline-flex items-baseline gap-2.5">
+                <span class="text-base font-semibold text-[#F0F2F5]">{{ act.moneda }}</span>
+                <span class="text-[15px] text-[#ADB6C2]">{{ act.operaciones }} ops</span>
+              </span>
+              <span class="text-base text-[#F0F2F5] font-mono">{{ act.volumen_eur }} €</span>
+            </div>
+            <div class="w-full h-3 rounded-full bg-[#282F38] overflow-hidden">
+              <div class="h-full rounded-full bg-[#8AB4F8]" style="width: {{ [act.ancho_pct, 3.0] | max }}%;"></div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% else %}
+        <div class="min-h-[300px] flex items-center justify-center bg-[#1A1D23] border border-white/10 rounded-lg text-base text-[#ADB6C2]">
+          Ejecuta la consolidación primero.
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+
+  <!-- Pestaña 3: Saldos y Activos por Año (tablas paginables) -->
+  <div x-show="seccion === 'activos'" x-cloak class="space-y-6">
+    {% set rbal = analitica.resumen_balances %}
+    <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-semibold text-[#F0F2F5]">Balance Final por Criptomoneda</h2>
+          <p class="text-[15px] text-[#ADB6C2]">
+            Saldo real actual en Binance (Spot + Earn + Funding) junto a tu inventario FIFO vivo y estado de cuadre.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-[15px]">
+          <span class="px-2.5 py-0.5 rounded-md bg-[#7DD9A5]/10 text-[#7DD9A5] tabular-nums">
+            {{ rbal.activos_con_saldo_api }} con saldo real
+          </span>
+          <span class="px-2.5 py-0.5 rounded-md bg-[#8AB4F8]/10 text-[#8AB4F8] tabular-nums font-mono">
+            Coste FIFO vivo: {{ rbal.coste_vivo_total_eur }} €
+          </span>
+          {% if rbal.activos_descuadre > 0 %}
+          <a href="/auditoria" class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-[#F2CC7D]/40 text-[#F2CC7D] font-medium shadow-sm transition-all tabular-nums">
+            {{ rbal.activos_descuadre }} descuadres (ver causas)
+          </a>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if pa.registros %}
+      <div class="overflow-x-auto bg-[#1A1D23] border border-white/10 rounded-lg">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+              <th class="py-3 px-4 font-semibold">Cripto</th>
+              <th class="py-3 px-4 font-semibold text-right">Saldo Real Binance</th>
+              <th class="py-3 px-4 font-semibold text-right">Spot / Earn / Funding</th>
+              <th class="py-3 px-4 font-semibold text-right">Inventario FIFO</th>
+              <th class="py-3 px-4 font-semibold text-right">Coste Vivo EUR</th>
+              <th class="py-3 px-4 font-semibold">Peso FIFO</th>
+              <th class="py-3 px-4 font-semibold">Cuadre</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in pa.registros %}
+            <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
+              <td class="py-2.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ b.moneda }}</td>
+              <td class="py-2.5 px-4 text-[15px] text-right font-semibold tabular-nums font-mono {% if b.saldo_api_num > 0 %}text-[#7DD9A5]{% else %}text-[#ADB6C2]{% endif %}">
+                {{ b.saldo_api }}
+              </td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono">
+                {{ b.saldo_spot }} / {{ b.saldo_earn }} / {{ b.saldo_funding }}
+              </td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ b.cantidad_fifo }}</td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ b.coste_vivo_eur }} €</td>
+              <td class="py-2.5 px-4 w-36">
+                <div class="w-full h-2.5 rounded-full bg-[#282F38] overflow-hidden">
+                  <div class="h-full rounded-full bg-[#8AB4F8]" style="width: {{ [b.ancho_coste_pct, 2.0] | max if b.coste_vivo_eur > 0 else 0 }}%;"></div>
+                </div>
+              </td>
+              <td class="py-2.5 px-4">
+                {% if b.estado_cuadre == 'CUADRADO' %}
+                <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#1E2A24] text-[#7DD9A5]">
+                  <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Cuadrado
+                </span>
+                {% elif b.estado_cuadre == 'DESCUADRE' %}
+                <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#2B2122] text-[#FF9292]">
+                  <span class="w-2 h-2 rounded-full bg-[#FF9292]"></span>Descuadre
+                </span>
+                {% else %}
+                <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#232A34] text-[#8AB4F8]">
+                  <span class="w-2 h-2 rounded-full bg-[#8AB4F8]"></span>{{ b.estado_cuadre }}
+                </span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+        <p class="text-[15px] text-[#ADB6C2] tabular-nums">{{ pa.total }} activos · Pág. {{ pa.pagina }}/{{ pa.total_paginas }}</p>
+        <div class="flex items-center gap-2">
+          {% if pa.pagina > 1 %}
+          <button
+            type="button"
+            hx-get="/api/v1/informes/balance-analitica?pag_meses={{ pm_p }}&pag_activos={{ pa.pagina - 1 }}&pag_anual={{ pan.pagina }}&pag_fiat={{ pf.pagina }}"
+            hx-include="#filtros-balance-analitica"
+            hx-target="#panel-balance-analitica"
+            hx-swap="outerHTML"
+            class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+          >
+            Anterior
+          </button>
+          {% endif %}
+          {% if pa.pagina < pa.total_paginas %}
+          <button
+            type="button"
+            hx-get="/api/v1/informes/balance-analitica?pag_meses={{ pm_p }}&pag_activos={{ pa.pagina + 1 }}&pag_anual={{ pan.pagina }}&pag_fiat={{ pf.pagina }}"
+            hx-include="#filtros-balance-analitica"
+            hx-target="#panel-balance-analitica"
+            hx-swap="outerHTML"
+            class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+          >
+            Siguiente
+          </button>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
+        No hay saldos reales ni lotes FIFO vivos registrados todavía.
+      </p>
+      {% endif %}
+    </section>
+
+    <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-semibold text-[#F0F2F5]">Movimientos por Año y Moneda</h2>
+          <p class="text-[15px] text-[#ADB6C2]">
+            Resumen anual de unidades que entran y salen por cada moneda.
+          </p>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-md bg-white/5 text-[#ADB6C2] text-[15px] font-medium tabular-nums">
+          {{ pan.total }} registros año/moneda
+        </span>
+      </div>
+
+      {% if pan.registros %}
+      <div class="overflow-x-auto bg-[#1A1D23] border border-white/10 rounded-lg">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+              <th class="py-3 px-4 font-semibold">Año</th>
+              <th class="py-3 px-4 font-semibold">Moneda</th>
+              <th class="py-3 px-4 font-semibold text-right">Ops</th>
+              <th class="py-3 px-4 font-semibold text-right">Total Entra (+)</th>
+              <th class="py-3 px-4 font-semibold text-right">Total Sale (-)</th>
+              <th class="py-3 px-4 font-semibold text-right">Balance Año</th>
+              <th class="py-3 px-4 font-semibold text-right">Volumen EUR</th>
+              <th class="py-3 px-4 font-semibold text-right">Resultado FIFO</th>
+              <th class="py-3 px-4 font-semibold text-right">Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in pan.registros %}
+            <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
+              <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5] tabular-nums">{{ r.anio }}</td>
+              <td class="py-2.5 px-4 text-base font-semibold text-[#8AB4F8]">{{ r.moneda }}</td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ r.num_ops }}</td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono">+{{ r.total_entra }}</td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#FF9292] tabular-nums font-mono">-{{ r.total_sale }}</td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ r.neto_unidades }}</td>
+              <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ r.valor_eur }} €</td>
+              <td class="py-2.5 px-4 text-[15px] text-right tabular-nums font-mono {% if r.ganancia_fifo_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+                {% if r.ganancia_fifo_eur >= 0 %}+{% endif %}{{ r.ganancia_fifo_eur }} €
+              </td>
+              <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                <a
+                  href="/transacciones?anio={{ r.anio }}&moneda={{ r.moneda }}"
+                  class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
+                >
+                  Ver detalle
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+        <p class="text-[15px] text-[#ADB6C2] tabular-nums">{{ pan.total }} registros · Pág. {{ pan.pagina }}/{{ pan.total_paginas }}</p>
+        <div class="flex items-center gap-2">
+          {% if pan.pagina > 1 %}
+          <button
+            type="button"
+            hx-get="/api/v1/informes/balance-analitica?pag_meses={{ pm_p }}&pag_activos={{ pa.pagina }}&pag_anual={{ pan.pagina - 1 }}&pag_fiat={{ pf.pagina }}"
+            hx-include="#filtros-balance-analitica"
+            hx-target="#panel-balance-analitica"
+            hx-swap="outerHTML"
+            class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+          >
+            Anterior
+          </button>
+          {% endif %}
+          {% if pan.pagina < pan.total_paginas %}
+          <button
+            type="button"
+            hx-get="/api/v1/informes/balance-analitica?pag_meses={{ pm_p }}&pag_activos={{ pa.pagina }}&pag_anual={{ pan.pagina + 1 }}&pag_fiat={{ pf.pagina }}"
+            hx-include="#filtros-balance-analitica"
+            hx-target="#panel-balance-analitica"
+            hx-swap="outerHTML"
+            class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+          >
+            Siguiente
+          </button>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
+        No hay movimientos registrados para este filtro.
+      </p>
+      {% endif %}
+    </section>
+  </div>
+
+  <!-- Pestaña 4: Compras y Movimientos Fiat (EUR) paginable -->
+  <div x-show="seccion === 'fiat'" x-cloak class="space-y-6">
+    {% set fiat = analitica.resumen_fiat %}
+    <section class="bg-[#20252C] border border-white/10 rounded-xl p-6 space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-semibold text-[#F0F2F5]">Compras y Movimientos Fiat (EUR)</h2>
+          <p class="text-[15px] text-[#ADB6C2]">
+            Resumen acumulado de depósitos SEPA, compras directas de criptomonedas con Fiat y ventas a EUR.
+          </p>
+        </div>
+        <span class="px-2.5 py-0.5 rounded-md bg-[#8AB4F8]/10 text-[#8AB4F8] text-[15px] font-medium tabular-nums">
+          {{ fiat.total_movimientos }} movimientos Fiat
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+          <span class="text-[15px] text-[#ADB6C2]">Depositado en EUR (SEPA)</span>
+          <div class="text-2xl font-bold text-[#7DD9A5] tabular-nums font-mono">{{ fiat.total_depositado_eur }} €</div>
+        </div>
+        <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+          <span class="text-[15px] text-[#ADB6C2]">Invertido en Compras Cripto</span>
+          <div class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono">{{ fiat.total_compras_fiat_eur }} €</div>
+        </div>
+        <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+          <span class="text-[15px] text-[#ADB6C2]">Vendido Cripto a EUR</span>
+          <div class="text-2xl font-bold text-[#F2CC7D] tabular-nums font-mono">{{ fiat.total_ventas_fiat_eur }} €</div>
+        </div>
+        <div class="bg-[#1A1D23] border border-white/10 rounded-lg p-4 space-y-1">
+          <span class="text-[15px] text-[#ADB6C2]">Retirado a Banco (EUR)</span>
+          <div class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ fiat.total_retirado_eur }} €</div>
+        </div>
+      </div>
+
+      {% if pf.registros %}
+      <div class="overflow-x-auto bg-[#1A1D23] border border-white/10 rounded-lg">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+              <th class="py-3 px-4 font-semibold">Fecha</th>
+              <th class="py-3 px-4 font-semibold">Operación</th>
+              <th class="py-3 px-4 font-semibold">Entra (+)</th>
+              <th class="py-3 px-4 font-semibold">Sale (-)</th>
+              <th class="py-3 px-4 font-semibold">Comisión</th>
+              <th class="py-3 px-4 font-semibold text-right">Importe EUR</th>
+              <th class="py-3 px-4 font-semibold">Método / Origen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in pf.registros %}
+            <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
+              <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ m.fecha }}</td>
+              <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5]">{{ m.tipo_legible }}</td>
+              <td class="py-2.5 px-4 whitespace-nowrap">
+                {% if m.moneda_entrada %}
+                <span class="inline-flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-[#7DD9A5]/10 text-[#7DD9A5] text-[15px] font-semibold">{{ m.moneda_entrada }}</span>
+                  <span class="text-[15px] text-[#7DD9A5] tabular-nums font-mono">+{{ m.cantidad_entrada }}</span>
+                </span>
+                {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
+              </td>
+              <td class="py-2.5 px-4 whitespace-nowrap">
+                {% if m.moneda_salida %}
+                <span class="inline-flex items-center gap-2">
+                  <span class="px-2 py-0.5 rounded bg-[#FF9292]/10 text-[#FF9292] text-[15px] font-semibold">{{ m.moneda_salida }}</span>
+                  <span class="text-[15px] text-[#FF9292] tabular-nums font-mono">-{{ m.cantidad_salida }}</span>
+                </span>
+                {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
+              </td>
+              <td class="py-2.5 px-4 text-[15px] text-[#F2CC7D] tabular-nums font-mono">
+                {% if m.moneda_comision %}{{ m.cantidad_comision }} {{ m.moneda_comision }}{% else %}<span class="text-[#6D7785]">—</span>{% endif %}
+              </td>
+              <td class="py-2.5 px-4 text-[15px] text-right font-semibold text-[#F0F2F5] tabular-nums font-mono">{{ m.valor_eur }} €</td>
+              <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ m.categoria }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+        <p class="text-[15px] text-[#ADB6C2] tabular-nums">{{ pf.total }} movimientos · Pág. {{ pf.pagina }}/{{ pf.total_paginas }}</p>
+        <div class="flex items-center gap-2">
+          {% if pf.pagina > 1 %}
+          <button
+            type="button"
+            hx-get="/api/v1/informes/balance-analitica?pag_meses={{ pm_p }}&pag_activos={{ pa.pagina }}&pag_anual={{ pan.pagina }}&pag_fiat={{ pf.pagina - 1 }}"
+            hx-include="#filtros-balance-analitica"
+            hx-target="#panel-balance-analitica"
+            hx-swap="outerHTML"
+            class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+          >
+            Anterior
+          </button>
+          {% endif %}
+          {% if pf.pagina < pf.total_paginas %}
+          <button
+            type="button"
+            hx-get="/api/v1/informes/balance-analitica?pag_meses={{ pm_p }}&pag_activos={{ pa.pagina }}&pag_anual={{ pan.pagina }}&pag_fiat={{ pf.pagina + 1 }}"
+            hx-include="#filtros-balance-analitica"
+            hx-target="#panel-balance-analitica"
+            hx-swap="outerHTML"
+            class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+          >
+            Siguiente
+          </button>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
+        No hay depósitos, retiros ni compras/ventas directas en EUR para el filtro seleccionado.
+      </p>
+      {% endif %}
+    </section>
+  </div>
 </div>

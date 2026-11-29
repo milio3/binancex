@@ -932,14 +932,20 @@ def obtener_balance_mensual(
     total_neto_mon: dict[str, Decimal] = defaultdict(Decimal)
 
     for tx in txs:
-        if tx.tipo_evento == "MOVIMIENTO_INTERNO":
-            continue
         ym_tx = tx.fecha_madrid[:7]
-        for m_tx, q_tx in (
-            (tx.moneda_entrada, tx.cantidad_entrada),
-            (tx.moneda_salida, -(tx.cantidad_salida or Decimal("0"))),
-            (tx.moneda_comision, -(tx.cantidad_comision or Decimal("0"))),
-        ):
+        pago_fiat_externo = (
+            tx.tipo_evento == "COMPRA"
+            and (tx.moneda_salida or "").upper() in {"EUR", "USD", "GBP", "CHF", "PLN", "TRY"}
+            and tx.categoria_origen.startswith("Pago Fiat ")
+            and "Cash Balance" not in tx.categoria_origen
+        )
+        pares_delta: list[tuple[str | None, Decimal | None]] = [(tx.moneda_entrada, tx.cantidad_entrada)]
+        if not pago_fiat_externo:
+            pares_delta.append((tx.moneda_salida, -(tx.cantidad_salida or Decimal("0"))))
+        if not (pago_fiat_externo and (tx.moneda_comision or "").upper() in {"EUR", "USD", "GBP", "CHF", "PLN", "TRY"}):
+            pares_delta.append((tx.moneda_comision, -(tx.cantidad_comision or Decimal("0"))))
+
+        for m_tx, q_tx in pares_delta:
             if m_tx and q_tx:
                 m_up = m_tx.upper()
                 deltas[ym_tx][m_up] += q_tx

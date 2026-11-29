@@ -100,6 +100,14 @@
       >
         Lotes FIFO Vivos ({{ total_lotes_vivos }})
       </button>
+      <button
+        type="button"
+        @click="tab = 'huecos'"
+        :class="tab === 'huecos' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]'"
+        class="h-11 px-5 rounded-lg border text-[15px] font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+      >
+        Huecos FIFO ({{ ctx_huecos.total }})
+      </button>
     </div>
 
     <!-- Filtros rápidos HTMX según pestaña activa -->
@@ -143,6 +151,24 @@
         class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
       />
     </form>
+
+    <form
+      x-show="tab === 'huecos'"
+      x-cloak
+      hx-get="/api/v1/auditoria/huecos-tabla"
+      hx-target="#contenedor-huecos-tabla"
+      hx-swap="outerHTML"
+      hx-trigger="change, submit, keyup delay:300ms from:#auditoria-moneda-hueco"
+      class="flex flex-wrap items-center gap-3"
+    >
+      <input
+        id="auditoria-moneda-hueco"
+        type="text"
+        name="moneda"
+        placeholder="Filtrar moneda de hueco..."
+        class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+      />
+    </form>
   </div>
 
   <div x-show="tab === 'cuadres'">
@@ -154,6 +180,12 @@
   <div x-show="tab === 'lotes'" x-cloak>
     {% with lotes=ctx_lotes.lotes, total=ctx_lotes.total, pagina=ctx_lotes.pagina, tamano=ctx_lotes.tamano, total_paginas=ctx_lotes.total_paginas, moneda=ctx_lotes.moneda %}
       {% include "fragments/tabla_lotes.html" %}
+    {% endwith %}
+  </div>
+
+  <div x-show="tab === 'huecos'" x-cloak>
+    {% with huecos=ctx_huecos.huecos, total=ctx_huecos.total, pagina=ctx_huecos.pagina, tamano=ctx_huecos.tamano, total_paginas=ctx_huecos.total_paginas, moneda=ctx_huecos.moneda %}
+      {% include "fragments/tabla_huecos.html" %}
     {% endwith %}
   </div>
 </section>

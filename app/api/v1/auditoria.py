@@ -10,8 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db, verificar_integridad_sqlite
-from app.models.fiscal import LoteFifo, ResumenCuadreActivo
-from app.models.transacciones import ApunteCsvMayor
+from app.models.fiscal import LoteFifo, ResumenCuadreActivo, TransmisionFifo
+from app.models.transacciones import ApunteCsvMayor, TransaccionUnificada
 from app.schemas.fiscal import CuadreActivoOut, LoteFifoOut
 from app.services.boveda_documental import verificar_integridad_boveda
 from app.services.reconciliador import diagnosticar_descuadre
@@ -100,6 +100,58 @@ def consultar_lotes_paginados(
     }
 
 
+def consultar_huecos_paginados(
+    db: Session,
+    moneda: str | None = None,
+    pagina: int = 1,
+    tamano: int = 10,
+) -> dict[str, Any]:
+    """Lista paginada de transmisiones que registraron hueco FIFO por falta de lote previo."""
+    base = (
+        select(TransmisionFifo, TransaccionUnificada)
+        .join(TransaccionUnificada, TransmisionFifo.transaccion_id == TransaccionUnificada.id)
+        .where(TransmisionFifo.es_hueco_fifo.is_(True))
+    )
+    cnt = select(func.count(TransmisionFifo.id)).where(TransmisionFifo.es_hueco_fifo.is_(True))
+    if moneda and moneda.strip():
+        m = f"%{moneda.strip().upper()}%"
+        base = base.where(TransmisionFifo.moneda.ilike(m))
+        cnt = cnt.where(TransmisionFifo.moneda.ilike(m))
+
+    total = int(db.scalar(cnt) or 0)
+    total_paginas = max(ceil(total / tamano), 1)
+    pagina_ok = min(max(pagina, 1), total_paginas)
+    filas = db.execute(
+        base.order_by(TransmisionFifo.fecha_transmision_utc.desc(), TransmisionFifo.id.desc())
+        .offset((pagina_ok - 1) * tamano)
+        .limit(tamano)
+    ).all()
+
+    huecos = [
+        {
+            "id": tr.id,
+            "tx_id": tx.id,
+            "anio": tr.anio_fiscal,
+            "fecha": tx.fecha_madrid[:16].replace("T", " "),
+            "moneda": tr.moneda,
+            "tipo_evento": tx.tipo_evento,
+            "categoria": tx.categoria_origen,
+            "rol": tr.rol,
+            "cantidad": tr.cantidad_consumida,
+            "valor_eur": tr.valor_transmision_eur,
+        }
+        for tr, tx in filas
+    ]
+    return {
+        "huecos": huecos,
+        "total": total,
+        "pagina": pagina_ok,
+        "tamano": tamano,
+        "total_paginas": total_paginas,
+        "moneda": (moneda or "").strip().upper(),
+    }
+
+
 @router.get("/cuadres-tabla", response_class=HTMLResponse)
 def fragmento_cuadres_tabla(
     request: Request,
@@ -129,6 +181,22 @@ def fragmento_lotes_tabla(
     return templates.TemplateResponse(
         request=request,
         name="fragments/tabla_lotes.html",
+        context=ctx,
+    )
+
+
+@router.get("/huecos-tabla", response_class=HTMLResponse)
+def fragmento_huecos_tabla(
+    request: Request,
+    moneda: str | None = Query(default=None),
+    pagina: int = Query(default=1, ge=1),
+    tamano: int = Query(default=10, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    ctx = consultar_huecos_paginados(db, moneda=moneda, pagina=pagina, tamano=tamano)
+    return templates.TemplateResponse(
+        request=request,
+        name="fragments/tabla_huecos.html",
         context=ctx,
     )
 

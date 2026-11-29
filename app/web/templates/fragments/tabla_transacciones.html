@@ -29,7 +29,7 @@
     <table class="w-full text-left border-collapse">
       <thead>
         <tr class="border-b border-white/15 bg-[#20252C] text-[15px] text-[#ADB6C2]">
-          <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Fecha Madrid</th>
+          <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Fecha</th>
           <th class="py-2.5 px-3 font-semibold">Tipo / Operación</th>
           <th class="py-2.5 px-3 font-semibold">Entra (+)</th>
           <th class="py-2.5 px-3 font-semibold">Sale (-)</th>
@@ -51,9 +51,8 @@
   {% set inicio_reg = ((pagina - 1) * tamano) + 1 %}
   {% set fin_reg = [pagina * tamano, total] | min %}
   <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
-    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
-      Mostrando <strong class="text-[#F0F2F5]">{{ inicio_reg }}–{{ fin_reg }}</strong> de <strong class="text-[#F0F2F5]">{{ total }}</strong>
-      · Página <strong class="text-[#F0F2F5]">{{ pagina }}</strong> de <strong class="text-[#F0F2F5]">{{ total_paginas }}</strong>
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      {{ inicio_reg }}–{{ fin_reg }} de {{ total }} · Pág. {{ pagina }}/{{ total_paginas }}
     </p>
 
     <div class="flex flex-wrap items-center gap-2">

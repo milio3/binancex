@@ -2,60 +2,11 @@
 {% block title %}Informes AEAT — BinanceX{% endblock %}
 
 {% block content %}
-<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-  <div>
-    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Informes AEAT</h1>
-    <p class="text-base text-[#C4CBD4]">
-      Descarga individual en HTML imprimible o CSV de cada informe fiscal, o el paquete completo en Excel / ZIP.
-    </p>
-  </div>
-
-  <div class="flex flex-wrap items-center gap-3">
-    <form method="get" action="/informes" class="flex items-center gap-2.5">
-      <label for="anio_informes" class="text-[15px] font-medium text-[#C4CBD4]">Periodo:</label>
-      <select
-        id="anio_informes"
-        name="anio"
-        onchange="this.form.submit()"
-        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
-      >
-        <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
-        {% for a in anios %}
-        <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
-        {% endfor %}
-      </select>
-    </form>
-
-    <a
-      href="/api/v1/informes/descargar/xlsx{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all"
-    >
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-      </svg>
-      Excel Completo (.xlsx)
-    </a>
-    <a
-      href="/api/v1/informes/descargar/csv-zip{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[#F0F2F5] text-[15px] font-medium shadow-sm transition-all"
-    >
-      <svg class="w-5 h-5 text-[#7DD9A5]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
-      </svg>
-      10 CSVs (ZIP)
-    </a>
-    <a
-      href="/api/v1/informes/descargar/html{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      target="_blank"
-      rel="noopener noreferrer"
-      class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[#F0F2F5] text-[15px] font-medium shadow-sm transition-all"
-    >
-      <svg class="w-5 h-5 text-[#8AB4F8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-      </svg>
-      HTML Completo
-    </a>
-  </div>
+<section>
+  <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Informes AEAT</h1>
+  <p class="text-base text-[#C4CBD4]">
+    Descarga individual en HTML imprimible o CSV de cada informe fiscal, o el paquete completo en Excel / ZIP.
+  </p>
 </section>
 
 <!-- Resumen Ejecutivo -->
@@ -91,27 +42,62 @@
       {{ rbal.activos_cuadrados }} / {{ rbal.total_activos_cuadre }} OK
     </span>
     <p class="text-[15px] text-[#C4CBD4]">
-      {{ rbal.activos_descuadre }} descuadres por revisar en Auditoría
+      {{ rbal.activos_descuadre }} descuadres · {{ resumen.huecos_fifo_detectados }} huecos FIFO
     </p>
   </div>
 </section>
 
-<!-- Lista en una sola columna: 1 informe por línea con descarga independiente HTML y CSV -->
-<section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-3">
-  <div class="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-white/10">
-    <h2 class="text-xl font-semibold text-[#F0F2F5]">Desglose Individual de Informes AEAT (10)</h2>
+<!-- Botonera de Periodo + Descarga Completa + Desglose Individual (1 informe por línea) -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
+  <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 pb-3 border-b border-white/10">
+    <h2 class="text-xl font-semibold text-[#F0F2F5]">Informes Fiscales AEAT (10)</h2>
+
     <div class="flex flex-wrap items-center gap-3">
+      <form method="get" action="/informes" class="flex items-center gap-2.5">
+        <label for="anio_informes" class="text-[15px] font-medium text-[#C4CBD4]">Periodo:</label>
+        <select
+          id="anio_informes"
+          name="anio"
+          onchange="this.form.submit()"
+          class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
+        >
+          <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Histórico Completo</option>
+          {% for a in anios %}
+          <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </form>
+
       <a
-        href="/balance{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-        class="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
+        href="/api/v1/informes/descargar/xlsx{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
+        class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all"
       >
-        Balance y Analítica
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+        Excel Completo (.xlsx)
       </a>
+
       <a
-        href="/auditoria"
-        class="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F2CC7D] shadow-sm transition-all"
+        href="/api/v1/informes/descargar/csv-zip{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
+        class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[#F0F2F5] text-[15px] font-medium shadow-sm transition-all"
       >
-        Auditoría y Causas
+        <svg class="w-5 h-5 text-[#7DD9A5]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
+        </svg>
+        CSV Completo (ZIP)
+      </a>
+
+      <a
+        href="/api/v1/informes/descargar/html{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[#F0F2F5] text-[15px] font-medium shadow-sm transition-all"
+      >
+        <svg class="w-5 h-5 text-[#8AB4F8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+        </svg>
+        HTML Completo
       </a>
     </div>
   </div>

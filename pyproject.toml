@@ -1,6 +1,6 @@
 [project]
 name = "binancex"
-version = "0.5.0"
+version = "0.6.0"
 description = "Bóveda documental inmutable, reconciliador API+CSV y motor fiscal AEAT (FIFO) para cuentas de Binance"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -66,23 +66,9 @@
   <section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
     {% set qs_export = "sentido=" ~ sentido ~ "&anio=" ~ (anio or "") ~ "&alcance=" ~ alcance ~ "&canal=" ~ canal ~ "&moneda=" ~ (moneda | urlencode) ~ "&red=" ~ (red | urlencode) ~ "&q=" ~ (q | urlencode) %}
     <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="flex flex-wrap items-baseline gap-3">
-        <p class="text-base font-semibold text-[#F0F2F5] tabular-nums">
-          {% if sentido == 'ENTRADA' %}
-            Entradas a Binance: {{ total }} registros
-          {% elif sentido == 'SALIDA' %}
-            Salidas de Binance: {{ total }} registros
-          {% else %}
-            Entradas y Salidas: {{ total }} registros ({{ kpis.total_entradas }} entradas · {{ kpis.total_salidas }} salidas)
-          {% endif %}
-        </p>
-        <span class="text-[15px] text-[#ADB6C2] tabular-nums">
-          · Pág. {{ pagina }} de {{ total_paginas }}
-        </span>
-        <span class="text-[15px] text-[#ADB6C2]" title="Pasa el ratón sobre los asteriscos (*) para ver detalles extendidos como contrapartida, memo/tag o comisión en EUR.">
-          · Detalles extra en <span class="text-[#8AB4F8] font-semibold">*</span>
-        </span>
-      </div>
+      <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+        <strong class="text-[#F0F2F5]">{{ total }}</strong> registros · Detalles extra en <span class="text-[#8AB4F8] font-semibold">*</span>
+      </p>
 
       <div class="flex flex-wrap items-center gap-3">
         <a
@@ -104,31 +90,6 @@
           </svg>
           Exportar Excel (.xlsx)
         </a>
-
-        {% if pagina > 1 %}
-        <button
-          type="button"
-          hx-get="/api/v1/flujos/tabla?pagina={{ pagina - 1 }}"
-          hx-include="#filtros-flujos"
-          hx-target="#panel-flujos"
-          hx-swap="outerHTML"
-          class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
-        >
-          Anterior
-        </button>
-        {% endif %}
-        {% if pagina < total_paginas %}
-        <button
-          type="button"
-          hx-get="/api/v1/flujos/tabla?pagina={{ pagina + 1 }}"
-          hx-include="#filtros-flujos"
-          hx-target="#panel-flujos"
-          hx-swap="outerHTML"
-          class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
-        >
-          Siguiente
-        </button>
-        {% endif %}
       </div>
     </div>
 
@@ -154,6 +115,38 @@
           {% endfor %}
         </tbody>
       </table>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+      <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+        Pág. {{ pagina }}/{{ total_paginas }}
+      </p>
+      <div class="flex items-center gap-2">
+        {% if pagina > 1 %}
+        <button
+          type="button"
+          hx-get="/api/v1/flujos/tabla?pagina={{ pagina - 1 }}"
+          hx-include="#filtros-flujos"
+          hx-target="#panel-flujos"
+          hx-swap="outerHTML"
+          class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        >
+          Anterior
+        </button>
+        {% endif %}
+        {% if pagina < total_paginas %}
+        <button
+          type="button"
+          hx-get="/api/v1/flujos/tabla?pagina={{ pagina + 1 }}"
+          hx-include="#filtros-flujos"
+          hx-target="#panel-flujos"
+          hx-swap="outerHTML"
+          class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        >
+          Siguiente
+        </button>
+        {% endif %}
+      </div>
     </div>
     {% else %}
     <div class="rounded-xl bg-[#1A1D23] border border-white/10 p-10 text-center space-y-4">

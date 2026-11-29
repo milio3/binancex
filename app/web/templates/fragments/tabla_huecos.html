@@ -1,0 +1,71 @@
+<div id="contenedor-huecos-tabla" class="space-y-4">
+  {% if huecos %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-left border-collapse">
+      <thead>
+        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+          <th class="py-3 px-4 font-semibold">Fecha</th>
+          <th class="py-3 px-4 font-semibold">Moneda</th>
+          <th class="py-3 px-4 font-semibold">Operación / Origen</th>
+          <th class="py-3 px-4 font-semibold">Rol</th>
+          <th class="py-3 px-4 font-semibold text-right">Cantidad sin Lote</th>
+          <th class="py-3 px-4 font-semibold text-right">Valor EUR</th>
+          <th class="py-3 px-4 font-semibold text-right">Revisar</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in huecos %}
+        <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
+          <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums whitespace-nowrap">{{ h.fecha }}</td>
+          <td class="py-2.5 px-4 text-base font-semibold text-[#F2CC7D]">{{ h.moneda }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-[#F0F2F5]">{{ h.tipo_evento }} · <span class="text-[#ADB6C2]">{{ h.categoria }}</span></td>
+          <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ h.rol }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#FF9292] tabular-nums font-mono">{{ h.cantidad }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ "%.4f"|format(h.valor_eur) }} €</td>
+          <td class="py-2.5 px-4 text-right whitespace-nowrap">
+            <a
+              href="/transacciones?anio={{ h.anio }}&moneda={{ h.moneda }}"
+              class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
+            >
+              Ver en Libro
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+      {{ total }} huecos FIFO · Pág. {{ pagina }} / {{ total_paginas }}
+    </p>
+    <div class="flex items-center gap-2">
+      {% if pagina > 1 %}
+      <button
+        type="button"
+        hx-get="/api/v1/auditoria/huecos-tabla?pagina={{ pagina - 1 }}&tamano={{ tamano }}&moneda={{ moneda }}"
+        hx-target="#contenedor-huecos-tabla"
+        hx-swap="outerHTML"
+        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+      >
+        Anterior
+      </button>
+      {% endif %}
+      {% if pagina < total_paginas %}
+      <button
+        type="button"
+        hx-get="/api/v1/auditoria/huecos-tabla?pagina={{ pagina + 1 }}&tamano={{ tamano }}&moneda={{ moneda }}"
+        hx-target="#contenedor-huecos-tabla"
+        hx-swap="outerHTML"
+        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+      >
+        Siguiente
+      </button>
+      {% endif %}
+    </div>
+  </div>
+  {% else %}
+  <p class="text-base text-[#7DD9A5] py-4">Sin huecos FIFO detectados. Todas las ventas y permutas disponen de lote previo.</p>
+  {% endif %}
+</div>

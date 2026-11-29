@@ -48,7 +48,7 @@ def test_flujo_completo_web_ingesta_recalculo_y_descarga(entorno_aislado: dict[s
     resp_tabla_vacio = client.get("/api/v1/transacciones/tabla?anio=&tamano=10")
     assert resp_tabla_vacio.status_code == 200
     assert "transacciones encontradas" in resp_tabla_vacio.text
-    assert "Página" in resp_tabla_vacio.text
+    assert "Pág." in resp_tabla_vacio.text
 
     resp_graficas = client.get("/api/v1/informes/graficas?anio=&moneda=BTC")
     assert resp_graficas.status_code == 200
@@ -455,7 +455,132 @@ def test_pestana_balance_mensual_eur_y_usd(entorno_aislado: dict[str, object]) -
         )
         db.commit()
 
-    resp_anclado = client.get("/api/v1/informes/balance-mensual?anio=2026&divisa=EUR")
+    resp_anclado = client.get("/api/v1/informes/balance-analitica?anio=2026&divisa=EUR")
     assert resp_anclado.status_code == 200
     assert "0.00 €" in resp_anclado.text
-    assert "anclados al saldo real actual de Binance" in resp_anclado.text
+    assert "anclados al saldo real actual de Binance" not in resp_anclado.text
+
+
+def test_auditoria_huecos_fifo_paginacion_y_limpieza_ui(entorno_aislado: dict[str, object]) -> None:
+    """Verifica Huecos FIFO paginados, eliminación de Europe/Madrid, barra en /informes y 4 pestañas en /balance."""
+    from datetime import UTC, datetime
+    from decimal import Decimal
+    from app.models.fiscal import InstantaneaSaldo, TransmisionFifo
+    from app.models.transacciones import TransaccionUnificada
+
+    client = entorno_aislado["client"]
+    SessionLocal = entorno_aislado["session_factory"]
+
+    csv_hueco = (
+        "User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        "1,2025-02-01 10:00:00,Spot,Deposit,EUR,500,SEPA\n"
+        "1,2025-02-01 11:00:00,Spot,Deposit,BNB,1,Inicial\n"
+        "1,2025-02-02 10:00:00,Spot,Simple Earn Flexible Subscription,BNB,-1,\n"
+        "1,2025-02-03 10:00:00,Spot,Simple Earn Flexible Redemption,BNB,1.05,Earn\n"
+        "1,2025-02-04 12:00:00,Spot,Small Assets Exchange BNB,BNB,-1.05,Polvo\n"
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("huecos_2025.csv", csv_hueco, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+
+    # 1. Cero menciones de Europe/Madrid / Hora oficial en rutas principales y exportaciones HTML
+    for ruta in ["/", "/transacciones", "/balance", "/auditoria", "/informes", "/api/v1/informes/descargar/html"]:
+        r = client.get(ruta)
+        assert r.status_code == 200
+        assert "Europe/Madrid" not in r.text
+        assert "Hora oficial" not in r.text
+
+    r_ind = client.get("/api/v1/informes/descargar/individual/01/html")
+    assert r_ind.status_code == 200
+    assert "Europe/Madrid" not in r_ind.text
+    assert "Hora oficial" not in r_ind.text
+
+    # 2. /informes sin botones redundantes y con barra completa sobre las filas
+    r_inf = client.get("/informes")
+    assert r_inf.status_code == 200
+    assert "Auditoría y Causas" not in r_inf.text
+    assert "Excel Completo (.xlsx)" in r_inf.text
+    assert "CSV Completo (ZIP)" in r_inf.text
+    assert "HTML Completo" in r_inf.text
+
+    # 3. /balance con 4 pestañas, sin botón de Precios de Cierre ni mensaje confuso, y con paginación
+    r_bal = client.get("/balance")
+    assert r_bal.status_code == 200
+    assert "Actualizar Precios de Cierre" not in r_bal.text
+    assert "anclados al saldo real actual de Binance" not in r_bal.text
+    for etiqueta in ["Evolución Mensual", "Resultados FIFO y Gráficas", "Saldos y Activos por Año", "Movimientos Fiat (EUR)"]:
+        assert etiqueta in r_bal.text
+
+    r_bal_pag = client.get("/api/v1/informes/balance-analitica?pag_meses=1&pag_activos=1&pag_anual=1&pag_fiat=1")
+    assert r_bal_pag.status_code == 200
+
+    # 4. /auditoria y /api/v1/auditoria/huecos-tabla muestran la pestaña y tabla paginada de Huecos FIFO
+    with SessionLocal() as db:
+        tx = (
+            db.query(TransaccionUnificada)
+            .filter(
+                (TransaccionUnificada.moneda_entrada == "BNB")
+                | (TransaccionUnificada.moneda_salida == "BNB")
+            )
+            .first()
+        )
+        assert tx is not None
+        db.add(
+            TransmisionFifo(
+                transaccion_id=tx.id,
+                lote_id=None,
+                anio_fiscal=2025,
+                moneda="BNB",
+                rol="PRINCIPAL",
+                fecha_adquisicion_utc=datetime(2025, 2, 4, 12, 0, tzinfo=UTC),
+                fecha_transmision_utc=datetime(2025, 2, 4, 12, 0, tzinfo=UTC),
+                dias_tenencia=0,
+                cantidad_consumida=Decimal("1.05"),
+                valor_transmision_eur=Decimal("300"),
+                coste_adquisicion_eur=Decimal("0"),
+                ganancia_perdida_eur=Decimal("300"),
+                es_hueco_fifo=True,
+            )
+        )
+        db.add(
+            InstantaneaSaldo(
+                moneda="BNB",
+                saldo_spot=Decimal("0"),
+                saldo_funding=Decimal("0"),
+                saldo_earn=Decimal("0"),
+                saldo_total_api=Decimal("0"),
+                capturado_en_madrid="2026-11-29T12:00:00+01:00",
+            )
+        )
+        db.add(
+            InstantaneaSaldo(
+                moneda="EUR",
+                saldo_spot=Decimal("500"),
+                saldo_funding=Decimal("0"),
+                saldo_earn=Decimal("0"),
+                saldo_total_api=Decimal("500"),
+                capturado_en_madrid="2026-11-29T12:00:00+01:00",
+            )
+        )
+        db.commit()
+
+    r_aud = client.get("/auditoria")
+    assert r_aud.status_code == 200
+    assert "Huecos FIFO" in r_aud.text
+
+    r_huecos = client.get("/api/v1/auditoria/huecos-tabla?pagina=1&moneda=BNB")
+    assert r_huecos.status_code == 200
+    assert "BNB" in r_huecos.text
+    assert "Ver en Libro" in r_huecos.text
+
+    # 5. Balance mensual incluye MOVIMIENTO_INTERNO neto, sin falsos descuadres frente a InstantaneaSaldo
+    from app.services.motor_fiscal_fifo import obtener_balance_mensual
+
+    with SessionLocal() as db:
+        bal = obtener_balance_mensual(db, anio=2025, divisa="EUR")
+        assert bal["monedas_descuadre_ancladas"] == 0

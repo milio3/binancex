@@ -9,7 +9,12 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.v1.auditoria import consultar_cuadres_paginados, consultar_lotes_paginados
+from app.api.v1.auditoria import (
+    consultar_cuadres_paginados,
+    consultar_huecos_paginados,
+    consultar_lotes_paginados,
+)
+from app.api.v1.informes import construir_contexto_balance_analitica
 from app.api.v1.ingesta import (
     construir_contexto_boveda,
     construir_contexto_estado_recalculo,
@@ -204,10 +209,7 @@ def vista_balance_mensual(
     cfg = obtener_configuracion()
     anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
-    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
-    mon_sel = (moneda or "").strip().upper()
-    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
-    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=mon_sel)
+    ctx = construir_contexto_balance_analitica(db, anio=anio_int, divisa=divisa, moneda=moneda)
     return templates.TemplateResponse(
         request=request,
         name="pages/balance.html",
@@ -215,11 +217,7 @@ def vista_balance_mensual(
             "pagina_activa": "balance",
             "version": cfg.VERSION,
             "anios": anios,
-            "anio_seleccionado": anio_int,
-            "divisa_seleccionada": div,
-            "moneda_seleccionada": mon_sel,
-            "balance": balance,
-            "analitica": analitica,
+            **ctx,
         },
     )
 
@@ -272,8 +270,9 @@ def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResp
         ((l.cantidad_disponible * l.coste_unitario_eur) for l in lotes_todos),
         Decimal("0"),
     ).quantize(Decimal("0.01"))
-    ctx_cuadres = consultar_cuadres_paginados(db, pagina=1, tamano=8)
-    ctx_lotes = consultar_lotes_paginados(db, pagina=1, tamano=8)
+    ctx_cuadres = consultar_cuadres_paginados(db, pagina=1, tamano=10)
+    ctx_lotes = consultar_lotes_paginados(db, pagina=1, tamano=10)
+    ctx_huecos = consultar_huecos_paginados(db, pagina=1, tamano=10)
     diagnostico_global = obtener_diagnostico_global_cuadres(db)
     return templates.TemplateResponse(
         request=request,
@@ -287,6 +286,7 @@ def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResp
             "estado_boveda": estado_boveda,
             "ctx_cuadres": ctx_cuadres,
             "ctx_lotes": ctx_lotes,
+            "ctx_huecos": ctx_huecos,
             "diagnostico_global": diagnostico_global,
         },
     )

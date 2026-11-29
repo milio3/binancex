@@ -1,5 +1,8 @@
 """Endpoints de resumen fiscal AEAT, gráficas analíticas y descarga de informes."""
 
+from math import ceil
+from typing import Any
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
@@ -28,6 +31,49 @@ templates = Jinja2Templates(directory="app/web/templates")
 logger = obtener_logger("binancex")
 
 
+def paginar_coleccion(elementos: list[Any], pagina: int, tamano: int = 12) -> dict[str, Any]:
+    """Recorta una colección en memoria devolviendo metadatos de paginación."""
+    total = len(elementos)
+    total_paginas = max(ceil(total / tamano), 1)
+    pagina_ok = min(max(pagina, 1), total_paginas)
+    inicio = (pagina_ok - 1) * tamano
+    return {
+        "registros": elementos[inicio : inicio + tamano],
+        "total": total,
+        "pagina": pagina_ok,
+        "tamano": tamano,
+        "total_paginas": total_paginas,
+    }
+
+
+def construir_contexto_balance_analitica(
+    db: Session,
+    anio: int | None = None,
+    divisa: str = "EUR",
+    moneda: str | None = None,
+    pag_meses: int = 1,
+    pag_activos: int = 1,
+    pag_anual: int = 1,
+    pag_fiat: int = 1,
+) -> dict[str, Any]:
+    """Prepara contexto unificado y paginado para Balance Mensual y Analítica Fiscal."""
+    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
+    mon_sel = (moneda or "").strip().upper()
+    balance = obtener_balance_mensual(db, anio=anio, divisa=div)
+    analitica = obtener_datos_analiticos(db, anio=anio, moneda=mon_sel)
+    return {
+        "balance": balance,
+        "analitica": analitica,
+        "anio_seleccionado": anio,
+        "divisa_seleccionada": div,
+        "moneda_seleccionada": mon_sel,
+        "p_meses": paginar_coleccion(balance["detalle_mensual"], pag_meses, tamano=12),
+        "p_activos": paginar_coleccion(analitica["balances_activos"], pag_activos, tamano=12),
+        "p_anual": paginar_coleccion(analitica["resumen_anual_monedas"], pag_anual, tamano=12),
+        "p_fiat": paginar_coleccion(analitica["resumen_fiat"]["movimientos"], pag_fiat, tamano=12),
+    }
+
+
 @router.get("/resumen", response_model=ResumenFiscalAnual)
 def obtener_resumen_fiscal(
     anio: str | None = Query(default=None),
@@ -43,20 +89,28 @@ def obtener_resumen_fiscal(
 def fragmento_panel_graficas(
     request: Request,
     anio: str | None = Query(default=None),
+    divisa: str = Query(default="EUR"),
     moneda: str | None = Query(default=None),
+    pag_activos: int = Query(default=1, ge=1),
+    pag_anual: int = Query(default=1, ge=1),
+    pag_fiat: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Devuelve el fragmento HTMX con KPIs y gráficas SVG filtradas por año y moneda."""
+    """Devuelve el fragmento HTMX con KPIs, gráficas SVG y tablas paginadas."""
     anio_int = parsear_anio_opcional(anio)
-    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=moneda)
+    ctx = construir_contexto_balance_analitica(
+        db,
+        anio=anio_int,
+        divisa=divisa,
+        moneda=moneda,
+        pag_activos=pag_activos,
+        pag_anual=pag_anual,
+        pag_fiat=pag_fiat,
+    )
     return templates.TemplateResponse(
         request=request,
         name="fragments/panel_graficas.html",
-        context={
-            "analitica": analitica,
-            "anio_seleccionado": anio_int,
-            "moneda_seleccionada": (moneda or "").strip().upper(),
-        },
+        context=ctx,
     )
 
 
@@ -65,20 +119,21 @@ def fragmento_panel_balance(
     request: Request,
     anio: str | None = Query(default=None),
     divisa: str = Query(default="EUR"),
+    pag_meses: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    """Devuelve el fragmento HTMX con el balance acumulado mensual/anual en EUR o USD."""
+    """Devuelve el fragmento HTMX con el balance acumulado mensual/anual paginado."""
     anio_int = parsear_anio_opcional(anio)
-    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
-    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
+    ctx = construir_contexto_balance_analitica(
+        db,
+        anio=anio_int,
+        divisa=divisa,
+        pag_meses=pag_meses,
+    )
     return templates.TemplateResponse(
         request=request,
         name="fragments/panel_balance.html",
-        context={
-            "balance": balance,
-            "anio_seleccionado": anio_int,
-            "divisa_seleccionada": div,
-        },
+        context=ctx,
     )
 
 
@@ -88,24 +143,28 @@ def fragmento_panel_balance_analitica(
     anio: str | None = Query(default=None),
     divisa: str = Query(default="EUR"),
     moneda: str | None = Query(default=None),
+    pag_meses: int = Query(default=1, ge=1),
+    pag_activos: int = Query(default=1, ge=1),
+    pag_anual: int = Query(default=1, ge=1),
+    pag_fiat: int = Query(default=1, ge=1),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Devuelve el fragmento HTMX unificado con Balance Mensual + Informe Visual."""
     anio_int = parsear_anio_opcional(anio)
-    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
-    mon_sel = (moneda or "").strip().upper()
-    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
-    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=mon_sel)
+    ctx = construir_contexto_balance_analitica(
+        db,
+        anio=anio_int,
+        divisa=divisa,
+        moneda=moneda,
+        pag_meses=pag_meses,
+        pag_activos=pag_activos,
+        pag_anual=pag_anual,
+        pag_fiat=pag_fiat,
+    )
     return templates.TemplateResponse(
         request=request,
         name="fragments/panel_balance_analitica.html",
-        context={
-            "balance": balance,
-            "analitica": analitica,
-            "anio_seleccionado": anio_int,
-            "divisa_seleccionada": div,
-            "moneda_seleccionada": mon_sel,
-        },
+        context=ctx,
     )
 
 
@@ -151,43 +210,11 @@ def actualizar_cierres_mensuales(
     """Descarga velas mensuales 1M y tipos BCE para valorar cada mes al precio de cierre."""
     sincronizar_cierres_mensuales_eur(db, permitir_red=not sin_red)
     anio_int = parsear_anio_opcional(anio)
-    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
-    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
+    ctx = construir_contexto_balance_analitica(db, anio=anio_int, divisa=divisa)
     return templates.TemplateResponse(
         request=request,
         name="fragments/panel_balance.html",
-        context={
-            "balance": balance,
-            "anio_seleccionado": anio_int,
-            "divisa_seleccionada": div,
-        },
-    )
-
-
-@router.get("/balance-analitica", response_class=HTMLResponse)
-def fragmento_panel_balance_analitica(
-    request: Request,
-    anio: str | None = Query(default=None),
-    divisa: str = Query(default="EUR"),
-    moneda: str | None = Query(default=None),
-    db: Session = Depends(get_db),
-) -> HTMLResponse:
-    """Devuelve el fragmento HTMX unificado con Balance Mensual + Informe Visual."""
-    anio_int = parsear_anio_opcional(anio)
-    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
-    mon_sel = (moneda or "").strip().upper()
-    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
-    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=mon_sel)
-    return templates.TemplateResponse(
-        request=request,
-        name="fragments/panel_balance_analitica.html",
-        context={
-            "balance": balance,
-            "analitica": analitica,
-            "anio_seleccionado": anio_int,
-            "divisa_seleccionada": div,
-            "moneda_seleccionada": mon_sel,
-        },
+        context=ctx,
     )
 
 

@@ -1,34 +1,4 @@
 <div id="contenedor-boveda-tabla" hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina }}&tamano={{ boveda_tamano }}" hx-trigger="bovedaActualizada from:body" hx-swap="outerHTML" class="space-y-3">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
-      Página <strong>{{ boveda_pagina }}</strong> de <strong>{{ boveda_total_paginas }}</strong> ({{ boveda_total }} artefactos)
-    </p>
-    <div class="flex items-center gap-2">
-      {% if boveda_pagina > 1 %}
-      <button
-        type="button"
-        hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina - 1 }}&tamano={{ boveda_tamano }}"
-        hx-target="#contenedor-boveda-tabla"
-        hx-swap="outerHTML"
-        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
-      >
-        Anterior
-      </button>
-      {% endif %}
-      {% if boveda_pagina < boveda_total_paginas %}
-      <button
-        type="button"
-        hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina + 1 }}&tamano={{ boveda_tamano }}"
-        hx-target="#contenedor-boveda-tabla"
-        hx-swap="outerHTML"
-        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
-      >
-        Siguiente
-      </button>
-      {% endif %}
-    </div>
-  </div>
-
   {% if archivos %}
   <ul class="space-y-2.5">
     {% for arq in archivos %}
@@ -48,6 +18,36 @@
     </li>
     {% endfor %}
   </ul>
+
+  <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      {{ boveda_total }} archivos · Pág. {{ boveda_pagina }}/{{ boveda_total_paginas }}
+    </p>
+    <div class="flex items-center gap-2">
+      {% if boveda_pagina > 1 %}
+      <button
+        type="button"
+        hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina - 1 }}&tamano={{ boveda_tamano }}"
+        hx-target="#contenedor-boveda-tabla"
+        hx-swap="outerHTML"
+        class="h-10 px-3.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+      >
+        Anterior
+      </button>
+      {% endif %}
+      {% if boveda_pagina < boveda_total_paginas %}
+      <button
+        type="button"
+        hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina + 1 }}&tamano={{ boveda_tamano }}"
+        hx-target="#contenedor-boveda-tabla"
+        hx-swap="outerHTML"
+        class="h-10 px-3.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+      >
+        Siguiente
+      </button>
+      {% endif %}
+    </div>
+  </div>
   {% else %}
   <p class="text-base text-[#ADB6C2]">Todavía no se ha archivado ningún fichero en la bóveda local.</p>
   {% endif %}

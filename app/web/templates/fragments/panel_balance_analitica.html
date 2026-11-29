@@ -1,7 +1,9 @@
-<div id="panel-balance-analitica" class="space-y-8">
-  {% include "fragments/panel_balance.html" %}
-
-  <div class="border-t border-white/10 pt-6">
-    {% include "fragments/panel_graficas.html" %}
+<div id="panel-balance-analitica" class="space-y-6">
+  <!-- Pestaña 1: Evolución Mensual y Anual -->
+  <div x-show="seccion === 'mensual'">
+    {% include "fragments/panel_balance.html" %}
   </div>
+
+  <!-- Pestañas 2, 3 y 4: Analítica Fiscal, Activos y Fiat -->
+  {% include "fragments/panel_graficas.html" %}
 </div>
