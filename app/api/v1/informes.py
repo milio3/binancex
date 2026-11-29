@@ -5,7 +5,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.core.config import parsear_anio_opcional
@@ -25,9 +24,9 @@ from app.services.motor_fiscal_fifo import (
     obtener_datos_analiticos,
     obtener_resumen_fiscal_anual,
 )
+from app.web.templating import templates
 
 router = APIRouter(prefix="/api/v1/informes", tags=["Informes"])
-templates = Jinja2Templates(directory="app/web/templates")
 logger = obtener_logger("binancex")
 
 

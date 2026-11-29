@@ -9,7 +9,6 @@ from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -25,9 +24,9 @@ from app.services.importador_csv import importar_archivo_extracto
 from app.services.motor_fiscal_fifo import recalcular_fiscal_fifo
 from app.services.reconciliador import ejecutar_reconciliacion
 from app.services.sincronizador_api import CATALOGO_FASES_SYNC, ejecutar_sincronizacion_completa
+from app.web.templating import templates
 
 router = APIRouter(prefix="/api/v1", tags=["Ingesta y Proceso"])
-templates = Jinja2Templates(directory="app/web/templates")
 logger = obtener_logger("binancex")
 
 _lock_sync = Lock()

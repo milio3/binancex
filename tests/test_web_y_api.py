@@ -584,3 +584,74 @@ def test_auditoria_huecos_fifo_paginacion_y_limpieza_ui(entorno_aislado: dict[st
     with SessionLocal() as db:
         bal = obtener_balance_mensual(db, anio=2025, divisa="EUR")
         assert bal["monedas_descuadre_ancladas"] == 0
+
+
+def test_formato_decimal_sin_notacion_cientifica_en_vistas(entorno_aislado: dict[str, object]) -> None:
+    """Verifica que importes pequeños (< 1e-6) se muestren en formato decimal plano y no como 3.2E-7."""
+    from datetime import UTC, datetime
+    from decimal import Decimal
+    from app.models.fiscal import TransmisionFifo
+    from app.models.transacciones import TransaccionUnificada
+
+    client = entorno_aislado["client"]
+    SessionLocal = entorno_aislado["session_factory"]
+
+    csv_micro = (
+        "User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        "1,2025-05-01 09:00:00,Spot,Commission Fee Shared With You,BTC,0.00000032,Rebate\n"
+        "1,2025-05-01 10:00:00,Spot,Buy,ETH,0.00000016,\n"
+        "1,2025-05-01 10:00:00,Spot,Fee,BNB,-0.00000070,\n"
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("micro_2025.csv", csv_micro, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+
+    with SessionLocal() as db:
+        tx = db.query(TransaccionUnificada).filter(TransaccionUnificada.moneda_entrada == "BTC").first()
+        assert tx is not None
+        db.add(
+            TransmisionFifo(
+                transaccion_id=tx.id,
+                lote_id=None,
+                anio_fiscal=2025,
+                moneda="BTC",
+                rol="PRINCIPAL",
+                fecha_adquisicion_utc=datetime(2025, 5, 1, 9, 0, tzinfo=UTC),
+                fecha_transmision_utc=datetime(2025, 5, 1, 9, 0, tzinfo=UTC),
+                dias_tenencia=0,
+                cantidad_consumida=Decimal("0.00000032"),
+                valor_transmision_eur=Decimal("0.03"),
+                coste_adquisicion_eur=Decimal("0"),
+                ganancia_perdida_eur=Decimal("0.03"),
+                es_hueco_fifo=True,
+            )
+        )
+        db.commit()
+
+    r_tx = client.get("/api/v1/transacciones/tabla?anio=2025")
+    assert r_tx.status_code == 200
+    assert "+0.00000032" in r_tx.text
+    assert "+0.00000016" in r_tx.text
+    assert "0.0000007 BNB" in r_tx.text
+    assert "E-7" not in r_tx.text
+    assert "E-8" not in r_tx.text
+
+    for ruta in [
+        "/api/v1/auditoria/cuadres-tabla",
+        "/api/v1/auditoria/lotes-tabla",
+        "/api/v1/auditoria/huecos-tabla",
+        "/api/v1/informes/balance-analitica",
+    ]:
+        r = client.get(ruta)
+        assert r.status_code == 200
+        assert "E-7" not in r.text
+        assert "E-8" not in r.text
+
+    assert "0.00000032" in client.get("/api/v1/auditoria/cuadres-tabla").text
+    assert "0.00000032" in client.get("/api/v1/auditoria/lotes-tabla").text
+    assert "0.00000032" in client.get("/api/v1/auditoria/huecos-tabla").text

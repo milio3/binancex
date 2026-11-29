@@ -16,8 +16,8 @@
         <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
           <td class="py-2.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ l.moneda }}</td>
           <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ l.fecha_adquisicion_utc.strftime('%Y-%m-%d %H:%M:%S') }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono">{{ l.cantidad_disponible }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ l.coste_unitario_eur }} €</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono">{{ l.cantidad_disponible | num }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ l.coste_unitario_eur | num }} €</td>
           <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ l.origen_tipo }}</td>
         </tr>
         {% endfor %}

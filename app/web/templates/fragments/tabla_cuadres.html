@@ -17,10 +17,10 @@
         {% for c in cuadres %}
         <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40">
           <td class="py-2.5 px-4 text-base font-semibold text-[#F0F2F5]">{{ c.moneda }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_api }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_csv_neto }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ c.saldo_libro_maestro }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.diferencia }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_api | num }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.saldo_csv_neto | num }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ c.saldo_libro_maestro | num }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ c.diferencia | num }}</td>
           <td class="py-2.5 px-4">
             {% if c.estado == 'CUADRADO' %}
             <span class="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#1E2A24] text-[#7DD9A5]">

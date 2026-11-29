@@ -4,7 +4,6 @@ from math import ceil
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -14,9 +13,9 @@ from app.core.logging_config import obtener_logger
 from app.models.transacciones import TransaccionUnificada
 from app.schemas.transacciones import PaginaTransacciones, TransaccionOut
 from app.services.motor_fiscal_fifo import recalcular_fiscal_fifo
+from app.web.templating import templates
 
 router = APIRouter(prefix="/api/v1/transacciones", tags=["Transacciones"])
-templates = Jinja2Templates(directory="app/web/templates")
 logger = obtener_logger("binancex")
 
 

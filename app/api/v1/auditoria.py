@@ -5,7 +5,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -15,9 +14,9 @@ from app.models.transacciones import ApunteCsvMayor, TransaccionUnificada
 from app.schemas.fiscal import CuadreActivoOut, LoteFifoOut
 from app.services.boveda_documental import verificar_integridad_boveda
 from app.services.reconciliador import diagnosticar_descuadre
+from app.web.templating import templates
 
 router = APIRouter(prefix="/api/v1/auditoria", tags=["Auditoría"])
-templates = Jinja2Templates(directory="app/web/templates")
 
 
 def consultar_cuadres_paginados(

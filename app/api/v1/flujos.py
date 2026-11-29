@@ -2,7 +2,6 @@
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response
-from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.core.config import parsear_anio_opcional
@@ -17,9 +16,9 @@ from app.services.flujos_cuenta import (
     obtener_flujo_por_id,
 )
 from app.services.motor_fiscal_fifo import recalcular_fiscal_fifo
+from app.web.templating import templates
 
 router = APIRouter(prefix="/api/v1/flujos", tags=["Entradas y Salidas"])
-templates = Jinja2Templates(directory="app/web/templates")
 logger = obtener_logger("binancex")
 
 

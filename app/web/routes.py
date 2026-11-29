@@ -5,7 +5,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -33,9 +32,9 @@ from app.services.motor_fiscal_fifo import (
     obtener_resumen_fiscal_anual,
 )
 from app.services.reconciliador import obtener_diagnostico_global_cuadres
+from app.web.templating import templates
 
 router = APIRouter(tags=["Web UI"])
-templates = Jinja2Templates(directory="app/web/templates")
 
 
 def _anios_disponibles(db: Session) -> list[int]:
