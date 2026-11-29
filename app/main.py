@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.health import router as health_router
 from app.api.v1.auditoria import router as auditoria_router
+from app.api.v1.flujos import router as flujos_router
 from app.api.v1.informes import router as informes_router
 from app.api.v1.ingesta import router as ingesta_router
 from app.api.v1.transacciones import router as transacciones_router
@@ -37,6 +38,7 @@ def crear_aplicacion() -> FastAPI:
     aplicacion.include_router(health_router)
     aplicacion.include_router(ingesta_router)
     aplicacion.include_router(transacciones_router)
+    aplicacion.include_router(flujos_router)
     aplicacion.include_router(informes_router)
     aplicacion.include_router(auditoria_router)
     aplicacion.include_router(web_router)

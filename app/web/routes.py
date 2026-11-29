@@ -21,6 +21,7 @@ from app.models.boveda import ArchivoBoveda
 from app.models.fiscal import LoteFifo, ResumenCuadreActivo
 from app.models.transacciones import TransaccionUnificada
 from app.services.boveda_documental import verificar_integridad_boveda
+from app.services.flujos_cuenta import consultar_flujos_cuenta
 from app.services.motor_fiscal_fifo import (
     obtener_balance_mensual,
     obtener_datos_analiticos,
@@ -135,6 +136,46 @@ def vista_transacciones(
             "anio_seleccionado": anio_int,
             "moneda_seleccionada": mon_sel,
             "tipos": tipos,
+        },
+    )
+
+
+@router.get("/flujos", response_class=HTMLResponse)
+def vista_flujos_cuenta(
+    request: Request,
+    sentido: str = Query(default="TODAS"),
+    anio: str | None = Query(default=None),
+    alcance: str = Query(default="EXTERNO"),
+    canal: str = Query(default=""),
+    moneda: str = Query(default=""),
+    red: str = Query(default=""),
+    q: str = Query(default=""),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    cfg = obtener_configuracion()
+    anio_int = parsear_anio_opcional(anio)
+    anios = _anios_disponibles(db)
+    ctx_flujos = consultar_flujos_cuenta(
+        db=db,
+        sentido=sentido,
+        anio=anio_int,
+        alcance=alcance,
+        canal=canal,
+        moneda=moneda,
+        red=red,
+        q=q,
+        pagina=1,
+        tamano=25,
+    )
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/flujos.html",
+        context={
+            "pagina_activa": "flujos",
+            "version": cfg.VERSION,
+            "anios": anios,
+            "anio_seleccionado": anio_int,
+            **ctx_flujos,
         },
     )
 

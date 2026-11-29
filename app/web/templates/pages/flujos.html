@@ -1,0 +1,183 @@
+{% extends "layouts/base.html" %}
+{% block title %}Entradas y Salidas de la Cuenta — BinanceX{% endblock %}
+
+{% block content %}
+<section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+  <div>
+    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
+      Entradas y Salidas de la Cuenta Binance
+    </h1>
+    <p class="text-base text-[#C4CBD4]">
+      Cargas Fiat, compras directas, depósitos cripto y retiros on-chain/off-chain con redes, direcciones, TxID y comisiones.
+    </p>
+  </div>
+</section>
+
+<!-- Sub-pestañas alternables + Barra de filtros HTMX -->
+<section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
+  <form
+    id="filtros-flujos"
+    hx-get="/api/v1/flujos/tabla"
+    hx-target="#panel-flujos"
+    hx-swap="outerHTML"
+    hx-indicator="#indicador-flujos"
+    hx-trigger="change, submit, keyup delay:350ms from:#flujo-q, keyup delay:350ms from:#flujo-moneda"
+    class="space-y-4"
+  >
+    <!-- Sub-pestañas Todas / Entradas / Salidas -->
+    <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-white/10">
+      <div class="inline-flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#1A1D23] border border-white/10" role="radiogroup" aria-label="Sentido del flujo">
+        {% set tabs_sentido = [
+          ('TODAS', 'Todas las Operaciones'),
+          ('ENTRADA', 'Entradas a Binance'),
+          ('SALIDA', 'Salidas de Binance')
+        ] %}
+        {% for val, label_tab in tabs_sentido %}
+        <label class="cursor-pointer">
+          <input
+            type="radio"
+            name="sentido"
+            value="{{ val }}"
+            class="peer sr-only"
+            {% if sentido == val %}checked{% endif %}
+          />
+          <span
+            class="inline-flex items-center gap-2 h-11 px-5 rounded-lg text-[15px] font-semibold transition-all select-none
+            text-[#C4CBD4] hover:text-[#F0F2F5] hover:bg-[#282F38]
+            peer-focus-visible:ring-2 peer-focus-visible:ring-[#8AB4F8]
+            {% if val == 'ENTRADA' %}
+              peer-checked:bg-[#7DD9A5]/15 peer-checked:text-[#7DD9A5] peer-checked:border peer-checked:border-[#7DD9A5]/35
+            {% elif val == 'SALIDA' %}
+              peer-checked:bg-[#FF9292]/15 peer-checked:text-[#FF9292] peer-checked:border peer-checked:border-[#FF9292]/35
+            {% else %}
+              peer-checked:bg-[#8AB4F8]/15 peer-checked:text-[#8AB4F8] peer-checked:border peer-checked:border-[#8AB4F8]/35
+            {% endif %}"
+          >
+            {% if val == 'ENTRADA' %}
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5l-15 15m0 0h11.25m-11.25 0V8.25" />
+            </svg>
+            {% elif val == 'SALIDA' %}
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25" />
+            </svg>
+            {% else %}
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+            </svg>
+            {% endif %}
+            {{ label_tab }}
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+
+      <span id="indicador-flujos" class="htmx-indicator items-center gap-2 text-[15px] text-[#8AB4F8]">
+        Actualizando flujos...
+      </span>
+    </div>
+
+    <!-- Filtros granulares -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4 items-end">
+      <div class="space-y-1.5">
+        <label for="flujo-anio" class="block text-[15px] font-medium text-[#C4CBD4]">Año</label>
+        <select id="flujo-anio" name="anio" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
+          <option value="" {% if anio_seleccionado is none %}selected{% endif %}>Todos los años</option>
+          {% for a in anios %}
+          <option value="{{ a }}" {% if anio_seleccionado == a %}selected{% endif %}>{{ a }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="flujo-alcance" class="block text-[15px] font-medium text-[#C4CBD4]">Alcance</label>
+        <select id="flujo-alcance" name="alcance" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+          <option value="EXTERNO" {% if alcance == 'EXTERNO' %}selected{% endif %}>Solo Externos (Fiat + Cripto)</option>
+          <option value="CON_AIRDROPS" {% if alcance == 'CON_AIRDROPS' %}selected{% endif %}>Externos + Airdrops</option>
+          <option value="TODOS_INCL_EARN" {% if alcance == 'TODOS_INCL_EARN' %}selected{% endif %}>Todos (+ Airdrops y Earn)</option>
+        </select>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="flujo-canal" class="block text-[15px] font-medium text-[#C4CBD4]">Canal</label>
+        <select id="flujo-canal" name="canal" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+          <option value="" {% if not canal %}selected{% endif %}>Todos los canales</option>
+          <option value="FIAT" {% if canal == 'FIAT' %}selected{% endif %}>Fiat / SEPA / Tarjeta</option>
+          <option value="CRIPTO" {% if canal == 'CRIPTO' %}selected{% endif %}>Cripto (On-Chain + Off-Chain)</option>
+          <option value="CRIPTO_ONCHAIN" {% if canal == 'CRIPTO_ONCHAIN' %}selected{% endif %}>Solo On-Chain</option>
+          <option value="CRIPTO_OFFCHAIN" {% if canal == 'CRIPTO_OFFCHAIN' %}selected{% endif %}>Solo Off-Chain Binance</option>
+        </select>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="flujo-moneda" class="block text-[15px] font-medium text-[#C4CBD4]">Moneda / Token</label>
+        <input
+          id="flujo-moneda"
+          name="moneda"
+          type="text"
+          value="{{ moneda }}"
+          placeholder="EUR, BTC, USDT..."
+          class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        />
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="flujo-red" class="block text-[15px] font-medium text-[#C4CBD4]">Red / Método</label>
+        <select id="flujo-red" name="red" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5]">
+          <option value="">Todas las redes</option>
+          {% for r in redes_disponibles %}
+          <option value="{{ r }}" {% if red == r %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="flujo-q" class="block text-[15px] font-medium text-[#C4CBD4]">Dirección / TxID / Nota</label>
+        <input
+          id="flujo-q"
+          name="q"
+          type="search"
+          value="{{ q }}"
+          placeholder="0x..., bc1..., SEPA..."
+          class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        />
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="flujo-tamano" class="block text-[15px] font-medium text-[#C4CBD4]">Filas / pág.</label>
+        <select id="flujo-tamano" name="tamano" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
+          <option value="15" {% if tamano == 15 %}selected{% endif %}>15 filas</option>
+          <option value="25" {% if tamano == 25 %}selected{% endif %}>25 filas</option>
+          <option value="50" {% if tamano == 50 %}selected{% endif %}>50 filas</option>
+          <option value="100" {% if tamano == 100 %}selected{% endif %}>100 filas</option>
+        </select>
+      </div>
+    </div>
+  </form>
+</section>
+
+{% include "fragments/panel_flujos.html" %}
+<script>
+  window.copiarValorFlujo = function (boton) {
+    const valor = boton?.dataset?.valor || "";
+    if (!valor) return false;
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(valor);
+      return true;
+    }
+    const area = document.createElement("textarea");
+    area.value = valor;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try {
+      document.execCommand("copy");
+    } finally {
+      document.body.removeChild(area);
+    }
+    return true;
+  };
+</script>
+{% endblock %}

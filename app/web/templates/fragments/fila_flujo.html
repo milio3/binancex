@@ -1,0 +1,239 @@
+<tr id="fila-flujo-{{ it.id }}" class="min-h-[56px] border-b border-white/10 hover:bg-[#303844]/40 transition-colors align-top">
+  <!-- Fecha Madrid -->
+  <td class="py-3.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums whitespace-nowrap">
+    {{ it.fecha_madrid }}
+  </td>
+
+  <!-- Sentido / Canal / Categoría -->
+  <td class="py-3.5 px-4 space-y-1.5 min-w-[200px]">
+    <div class="flex flex-wrap items-center gap-2">
+      {% if it.sentido == 'ENTRADA' %}
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-semibold bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 4.5l-15 15m0 0h11.25m-11.25 0V8.25" />
+        </svg>
+        ENTRADA
+      </span>
+      {% else %}
+      <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[15px] font-semibold bg-[#FF9292]/15 text-[#FF9292] border border-[#FF9292]/30">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 19.5l15-15m0 0H8.25m11.25 0v11.25" />
+        </svg>
+        SALIDA
+      </span>
+      {% endif %}
+      <span class="px-2.5 py-0.5 rounded-md text-[15px] bg-[#282F38] text-[#C4CBD4] border border-white/10">
+        {{ it.canal_legible }}
+      </span>
+    </div>
+    <span class="block text-[15px] text-[#ADB6C2] leading-snug">{{ it.categoria_origen }}</span>
+  </td>
+
+  <!-- Moneda / Token y Cantidad -->
+  <td class="py-3.5 px-4 whitespace-nowrap space-y-1">
+    <div class="inline-flex items-center gap-2">
+      {% if it.sentido == 'ENTRADA' %}
+      <span class="px-2.5 py-0.5 rounded bg-[#1E2A24] text-[#98C9A3] text-[15px] font-semibold">{{ it.moneda }}</span>
+      <span class="text-base font-semibold text-[#98C9A3] tabular-nums font-mono">+{{ it.cantidad_texto }}</span>
+      {% else %}
+      <span class="px-2.5 py-0.5 rounded bg-[#2B2122] text-[#D99B9B] text-[15px] font-semibold">{{ it.moneda }}</span>
+      <span class="text-base font-semibold text-[#D99B9B] tabular-nums font-mono">-{{ it.cantidad_texto }}</span>
+      {% endif %}
+    </div>
+    {% if it.contrapartida_texto %}
+    <span class="block text-[15px] text-[#ADB6C2] tabular-nums">{{ it.contrapartida_texto }}</span>
+    {% endif %}
+  </td>
+
+  <!-- Comisión -->
+  <td class="py-3.5 px-4 whitespace-nowrap space-y-1">
+    {% if it.cantidad_comision_texto %}
+    <span class="block text-[15px] text-[#F2CC7D] tabular-nums font-mono">
+      {{ it.cantidad_comision_texto }} {{ it.moneda_comision }}
+    </span>
+    {% if it.valor_eur_comision is not none %}
+    <span class="block text-[15px] text-[#ADB6C2] tabular-nums font-mono">
+      ({{ "%.2f"|format(it.valor_eur_comision) }} €)
+    </span>
+    {% endif %}
+    {% else %}
+    <span class="text-[15px] text-[#6D7785]">Sin fee</span>
+    {% endif %}
+  </td>
+
+  <!-- Valor EUR -->
+  <td class="py-3.5 px-4 text-right whitespace-nowrap">
+    {% if it.valor_eur_operacion is not none %}
+    <span class="text-base font-semibold text-[#F0F2F5] tabular-nums font-mono">
+      {{ "%.2f"|format(it.valor_eur_operacion) }} €
+    </span>
+    {% else %}
+    <span class="text-[15px] text-[#6D7785]">—</span>
+    {% endif %}
+  </td>
+
+  <!-- Red / Memo -->
+  <td class="py-3.5 px-4 space-y-1 min-w-[140px]">
+    <span class="inline-flex items-center px-3 py-1 rounded-lg text-[15px] font-semibold bg-[#282F38] text-[#8AB4F8] border border-white/10">
+      {{ it.red }}
+    </span>
+    {% if it.memo_tag %}
+    <span class="block text-[15px] text-[#F2CC7D] tabular-nums font-mono">
+      Tag: {{ it.memo_tag }}
+    </span>
+    {% endif %}
+  </td>
+
+  <!-- Dirección Origen -> Destino -->
+  <td class="py-3.5 px-4 space-y-2 min-w-[300px]">
+    <!-- Origen (Salida) -->
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-[15px] font-semibold text-[#ADB6C2]">De:</span>
+      {% if it.direccion_origen %}
+      <span class="text-[15px] text-[#F0F2F5] font-mono tabular-nums" title="{{ it.direccion_origen }}">
+        {% if it.direccion_origen|length > 18 %}{{ it.direccion_origen[:8] }}…{{ it.direccion_origen[-6:] }}{% else %}{{ it.direccion_origen }}{% endif %}
+      </span>
+      <button
+        type="button"
+        x-data="{ copiado: false }"
+        @click="if (window.copiarValorFlujo && window.copiarValorFlujo($el)) { copiado = true; setTimeout(() => copiado = false, 1600); }"
+        data-valor="{{ it.direccion_origen }}"
+        class="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-[#282F38] hover:bg-[#303844] active:scale-[0.98] border border-white/10 text-[15px] text-[#C4CBD4] hover:text-[#F0F2F5] cursor-pointer transition-all"
+        title="Copiar dirección de origen"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+        </svg>
+        <span x-text="copiado ? 'Copiado' : 'Copiar'">Copiar</span>
+      </button>
+      {% if it.url_explorador_origen %}
+      <a
+        href="{{ it.url_explorador_origen }}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#8AB4F8] hover:text-[#A6C7FF]"
+        title="Abrir dirección de origen en explorador blockchain"
+      >
+        <span>Explorar</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+        </svg>
+      </a>
+      {% endif %}
+      {% else %}
+      <span class="text-[15px] text-[#C4CBD4]">{{ it.origen_etiqueta }}</span>
+      {% endif %}
+    </div>
+
+    <!-- Destino (Entrada) -->
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-[15px] font-semibold text-[#ADB6C2]">A:</span>
+      {% if it.direccion_destino %}
+      <span class="text-[15px] text-[#F0F2F5] font-mono tabular-nums" title="{{ it.direccion_destino }}">
+        {% if it.direccion_destino|length > 18 %}{{ it.direccion_destino[:8] }}…{{ it.direccion_destino[-6:] }}{% else %}{{ it.direccion_destino }}{% endif %}
+      </span>
+      <button
+        type="button"
+        x-data="{ copiado: false }"
+        @click="if (window.copiarValorFlujo && window.copiarValorFlujo($el)) { copiado = true; setTimeout(() => copiado = false, 1600); }"
+        data-valor="{{ it.direccion_destino }}"
+        class="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-[#282F38] hover:bg-[#303844] active:scale-[0.98] border border-white/10 text-[15px] text-[#C4CBD4] hover:text-[#F0F2F5] cursor-pointer transition-all"
+        title="Copiar dirección de destino"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+        </svg>
+        <span x-text="copiado ? 'Copiado' : 'Copiar'">Copiar</span>
+      </button>
+      {% if it.url_explorador_destino %}
+      <a
+        href="{{ it.url_explorador_destino }}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#8AB4F8] hover:text-[#A6C7FF]"
+        title="Abrir dirección de destino en explorador blockchain"
+      >
+        <span>Explorar</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+        </svg>
+      </a>
+      {% endif %}
+      {% else %}
+      <span class="text-[15px] text-[#C4CBD4]">{{ it.destino_etiqueta }}</span>
+      {% endif %}
+    </div>
+  </td>
+
+  <!-- TxID / Referencia / Clasificación -->
+  <td class="py-3.5 px-4 space-y-2 min-w-[230px]">
+    {% if it.tx_id_blockchain %}
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-[15px] text-[#F0F2F5] font-mono tabular-nums" title="{{ it.tx_id_blockchain }}">
+        {% if it.tx_id_blockchain|length > 18 %}{{ it.tx_id_blockchain[:8] }}…{{ it.tx_id_blockchain[-6:] }}{% else %}{{ it.tx_id_blockchain }}{% endif %}
+      </span>
+      <button
+        type="button"
+        x-data="{ copiado: false }"
+        @click="if (window.copiarValorFlujo && window.copiarValorFlujo($el)) { copiado = true; setTimeout(() => copiado = false, 1600); }"
+        data-valor="{{ it.tx_id_blockchain }}"
+        class="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-[#282F38] hover:bg-[#303844] active:scale-[0.98] border border-white/10 text-[15px] text-[#C4CBD4] hover:text-[#F0F2F5] cursor-pointer transition-all"
+        title="Copiar TxID completo"
+      >
+        <span x-text="copiado ? 'Copiado' : 'Copiar TxID'">Copiar TxID</span>
+      </button>
+      {% if it.url_explorador_tx %}
+      <a
+        href="{{ it.url_explorador_tx }}"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-[#8AB4F8]/15 hover:bg-[#8AB4F8]/25 border border-[#8AB4F8]/30 text-[15px] font-medium text-[#8AB4F8]"
+        title="Ver transacción en explorador blockchain"
+      >
+        <span>Ver Tx</span>
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+        </svg>
+      </a>
+      {% endif %}
+    </div>
+    {% elif it.order_id %}
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-[15px] text-[#ADB6C2] font-mono tabular-nums" title="{{ it.order_id }}">
+        Ref: {% if it.order_id|length > 16 %}{{ it.order_id[:8] }}…{{ it.order_id[-6:] }}{% else %}{{ it.order_id }}{% endif %}
+      </span>
+      <button
+        type="button"
+        x-data="{ copiado: false }"
+        @click="if (window.copiarValorFlujo && window.copiarValorFlujo($el)) { copiado = true; setTimeout(() => copiado = false, 1600); }"
+        data-valor="{{ it.order_id }}"
+        class="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-lg bg-[#282F38] hover:bg-[#303844] active:scale-[0.98] border border-white/10 text-[15px] text-[#C4CBD4] hover:text-[#F0F2F5] cursor-pointer transition-all"
+      >
+        <span x-text="copiado ? 'Copiado' : 'Copiar Ref'">Copiar Ref</span>
+      </button>
+    </div>
+    {% endif %}
+
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="inline-flex px-2.5 py-0.5 rounded-md text-[15px] bg-[#282F38] text-[#C4CBD4] border border-white/10">
+        {{ it.origen_dato }}
+      </span>
+      {% if it.tipo_evento == 'RETIRO_CRIPTO' %}
+      <button
+        type="button"
+        hx-post="/api/v1/flujos/{{ it.id }}/alternar-traspaso"
+        hx-target="#fila-flujo-{{ it.id }}"
+        hx-swap="outerHTML"
+        class="min-h-[44px] px-3 rounded-lg text-[15px] font-medium cursor-pointer border transition-colors
+        {% if it.es_traspaso_propio %}
+          bg-[#7DD9A5]/15 text-[#7DD9A5] border-[#7DD9A5]/30
+        {% else %}
+          bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/30
+        {% endif %}"
+      >
+        {% if it.es_traspaso_propio %}Traspaso Propio{% else %}Pago a Tercero{% endif %}
+      </button>
+      {% endif %}
+    </div>
+  </td>
+</tr>
