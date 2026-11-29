@@ -110,12 +110,13 @@ def test_web_prioriza_api_y_muestra_progreso_detallado(
 
     client = entorno_aislado["client"]
 
-    # 1. En /ingesta la extracción API aparece por delante de la subida de extractos CSV y el recálculo muestra barra de progreso
+    # 1. En /ingesta los 3 pasos aparecen en orden API -> CSV -> Recálculo con progreso integrado
     resp_ingesta = client.get("/ingesta")
     assert resp_ingesta.status_code == 200
     pos_api = resp_ingesta.text.index("1. Extracción Automática vía API Read-Only")
-    pos_csv = resp_ingesta.text.index("Complementar CSV (Opcional)")
-    assert pos_api < pos_csv
+    pos_csv = resp_ingesta.text.index("2. Complementar CSV de Transacciones")
+    pos_rec = resp_ingesta.text.index("3. Recalcular Libro Maestro y FIFO")
+    assert pos_api < pos_csv < pos_rec
     assert "Progreso y Cursores por Endpoint de Binance" in resp_ingesta.text
     assert 'id="estado-recalculo-panel"' in resp_ingesta.text
 
@@ -246,13 +247,18 @@ def test_maquetacion_ui_boveda_graficas_e_informes(entorno_aislado: dict[str, ob
     assert "Tipo Evento" in r_ind_csv.content.decode("utf-8-sig")
     assert client.get("/api/v1/informes/descargar/individual/99/csv").status_code == 404
 
-    # Panel Fiscal unificado sustituye Actividad Reciente por Extracción API + CSV + Bóveda
+    # Panel Fiscal en 3 pasos (API -> CSV -> Recálculo) + Bóveda SHA-256 sin botón Balance redundante ni detalle de 14 endpoints
     resp_dash = client.get("/")
     assert resp_dash.status_code == 200
     assert "1. Extracción Automática vía API Read-Only" in resp_dash.text
+    assert "2. Complementar CSV de Transacciones" in resp_dash.text
+    assert "3. Recalcular Libro Maestro y FIFO" in resp_dash.text
+    assert "Historial de transacciones → Generar todos los extractos" in resp_dash.text
     assert "Subir y Archivar CSV en Bóveda" in resp_dash.text
+    assert "Progreso y Cursores por Endpoint de Binance" not in resp_dash.text
     assert "Actividad Reciente en el Libro Maestro" not in resp_dash.text
-    assert "Balance y Analítica" in resp_dash.text
+    cuerpo_main = resp_dash.text.split("<main", 1)[1]
+    assert "Balance y Analítica" not in cuerpo_main
 
     # Balance y Analítica unificados en /balance y /graficas
     resp_graficas = client.get("/graficas")

@@ -5,74 +5,73 @@
   hx-trigger="every 2s"
   hx-swap="outerHTML"
   {% endif %}
-  class="rounded-xl border p-4 space-y-3
-    {% if recalculo.error %}
-      bg-[#FF9292]/10 border-[#FF9292]/35
-    {% elif recalculo.en_curso %}
-      bg-[#8AB4F8]/10 border-[#8AB4F8]/35
-    {% elif recalculo.resultado %}
-      bg-[#7DD9A5]/10 border-[#7DD9A5]/35
-    {% else %}
-      bg-[#1A1D23] border-white/10
-    {% endif %}"
+  class="flex-1 flex flex-col justify-between gap-3"
   aria-live="polite"
 >
-  <div class="flex items-center justify-between gap-4">
-    <div class="flex items-center gap-3">
-      {% if recalculo.error %}
-      <svg class="w-5 h-5 text-[#FF9292] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
-      </svg>
-      {% elif recalculo.en_curso %}
-      <svg class="w-5 h-5 text-[#8AB4F8] animate-spin shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182" />
-      </svg>
-      {% elif recalculo.resultado %}
-      <svg class="w-5 h-5 text-[#7DD9A5] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-      </svg>
-      {% else %}
-      <svg class="w-5 h-5 text-[#ADB6C2] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-      </svg>
-      {% endif %}
-      <span class="text-base font-semibold text-[#F0F2F5]">
-        {{ recalculo.fase_actual_nombre }}
-        {% if recalculo.en_curso or recalculo.resultado %}
-          (Fase {{ recalculo.fase_actual_indice }}/3)
-        {% endif %}
-      </span>
+  <form
+    hx-post="/api/v1/proceso/recalcular"
+    hx-target="#estado-recalculo-panel"
+    hx-swap="outerHTML"
+    class="flex-1 flex flex-col justify-between gap-3"
+  >
+    <input type="hidden" name="segundo_plano" value="1" />
+
+    <div class="flex items-center h-11">
+      <label class="inline-flex items-center gap-2.5 text-[15px] text-[#C4CBD4] cursor-pointer">
+        <input type="checkbox" name="sin_red" value="true" class="w-4 h-4 accent-[#7DD9A5]" />
+        Modo Offline (solo caché local EUR)
+      </label>
     </div>
 
-    <span class="text-xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-      {{ "%.1f"|format(recalculo.porcentaje) }} %
-    </span>
-  </div>
+    <div class="space-y-2">
+      {% if recalculo.en_curso %}
+      <div
+        role="progressbar"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="{{ recalculo.porcentaje | round | int }}"
+        aria-label="Progreso de consolidación, valoración EUR y FIFO"
+        class="relative overflow-hidden w-full h-11 px-4 rounded-lg bg-[#1A1D23] border border-[#7DD9A5]/50 inline-flex items-center justify-center gap-2 text-[15px] font-semibold text-[#F0F2F5] tabular-nums"
+      >
+        <div
+          class="absolute inset-y-0 left-0 bg-[#7DD9A5]/25 transition-all duration-500"
+          style="width: {{ recalculo.porcentaje }}%;"
+          aria-hidden="true"
+        ></div>
+        <svg class="relative z-10 w-5 h-5 animate-spin text-[#7DD9A5] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182" />
+        </svg>
+        <span class="relative z-10 truncate">
+          Recalculando · {{ "%.1f"|format(recalculo.porcentaje) }} % (Fase {{ recalculo.fase_actual_indice }}/3)
+        </span>
+      </div>
+      {% else %}
+      <button
+        type="submit"
+        class="w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg bg-[#7DD9A5] hover:bg-[#95E4B7] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all cursor-pointer"
+      >
+        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        Recalcular Libro Maestro y FIFO
+      </button>
+      {% endif %}
 
-  <div
-    role="progressbar"
-    aria-valuemin="0"
-    aria-valuemax="100"
-    aria-valuenow="{{ recalculo.porcentaje | round | int }}"
-    aria-label="Progreso de consolidación, valoración EUR y FIFO"
-    class="w-full h-3 rounded-full bg-[#171A1F] border border-white/10 overflow-hidden"
-  >
-    <div
-      class="h-full rounded-full transition-all duration-500 {% if recalculo.error %}bg-[#FF9292]{% elif recalculo.porcentaje >= 100 %}bg-[#7DD9A5]{% else %}bg-[#8AB4F8]{% endif %}"
-      style="width: {{ recalculo.porcentaje }}%;"
-    ></div>
-  </div>
-
-  <p class="text-[15px] text-[#C4CBD4] leading-snug">
-    {{ recalculo.detalle_actual }}
-  </p>
-
-  <div class="flex flex-wrap items-center justify-between gap-3 text-[15px] text-[#ADB6C2] tabular-nums">
-    <span>Transcurrido: <strong class="text-[#F0F2F5]">{{ recalculo_transcurrido_txt }}</strong></span>
-    {% if recalculo.en_curso %}
-    <span>Restante est.: <strong class="text-[#8AB4F8]">{{ recalculo_restante_txt }}</strong></span>
-    {% elif recalculo.actualizado_en %}
-    <span>Actualizado: {{ recalculo.actualizado_en }}</span>
-    {% endif %}
-  </div>
+      <div class="min-h-[24px] flex items-center text-[15px] tabular-nums truncate">
+        {% if recalculo.error %}
+        <span class="text-[#FF9292] truncate" title="{{ recalculo.error }}">{{ recalculo.error }}</span>
+        {% elif recalculo.en_curso %}
+        <span class="text-[#7DD9A5] truncate" title="{{ recalculo.detalle_actual }}">
+          {{ recalculo.detalle_actual }} · Rest.: {{ recalculo_restante_txt }}
+        </span>
+        {% elif recalculo.resultado %}
+        <span class="text-[#7DD9A5] truncate" title="{{ recalculo.detalle_actual }}">
+          {{ recalculo.detalle_actual }} ({{ recalculo_transcurrido_txt }})
+        </span>
+        {% else %}
+        <span class="text-[#ADB6C2] truncate">{{ recalculo.detalle_actual }}</span>
+        {% endif %}
+      </div>
+    </div>
+  </form>
 </div>

@@ -1,171 +1,131 @@
-<!-- Extracción API Read-Only, Consolidación FIFO, Subida CSV Visible y Bóveda SHA-256 -->
-<section class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-  <!-- Columna Principal (8/12): 1. Extracción Automática vía API Read-Only -->
-  <div class="xl:col-span-8 min-w-0 bg-[#20252C] border border-[#8AB4F8]/25 rounded-xl p-5 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-3">
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#8AB4F8]/10 text-[#8AB4F8]">
-          Fuente Principal
-        </span>
-        <h2 class="text-xl font-semibold text-[#F0F2F5]">1. Extracción Automática vía API Read-Only</h2>
-      </div>
-      {% if api_configurada %}
-      <span class="inline-flex items-center gap-2 px-3 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]">
-        <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>API Lista
-      </span>
-      {% else %}
-      <span class="inline-flex items-center gap-2 px-3 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
-        <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Sin Claves en .env
-      </span>
-      {% endif %}
-    </div>
-
-    <form
-      hx-post="/api/v1/ingesta/sincronizar"
-      hx-target="#estado-sync-panel"
-      hx-swap="outerHTML"
-      class="flex flex-wrap items-end gap-4"
-    >
-      <input type="hidden" name="formulario_web" value="1" />
-      <div class="space-y-1">
-        <label for="fecha_inicio" class="block text-[15px] font-semibold text-[#F0F2F5]">Inicio (UTC)</label>
-        <input
-          id="fecha_inicio"
-          name="fecha_inicio"
-          type="date"
-          value="{{ fecha_inicio_defecto }}"
-          class="h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums"
-        />
-      </div>
-
-      <div class="flex flex-wrap items-center gap-4 h-11 text-[15px] text-[#C4CBD4]">
-        <label class="inline-flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" name="incluir_spot" value="true" checked class="w-4 h-4 accent-[#8AB4F8]" />
-          Spot Trades
-        </label>
-        <label class="inline-flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" name="incluir_earn" value="true" checked class="w-4 h-4 accent-[#8AB4F8]" />
-          Simple Earn
-        </label>
-        <label class="inline-flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" name="incluir_fiat" value="true" checked class="w-4 h-4 accent-[#8AB4F8]" />
-          Fiat SEPA / Tarjeta
-        </label>
-      </div>
-
-      <div class="flex items-center gap-3 ml-auto">
-        <button
-          type="submit"
-          class="inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all cursor-pointer"
-        >
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
-          </svg>
-          Sincronizar API
-        </button>
-      </div>
-    </form>
-
-    {% include "fragments/estado_sincronizacion.html" %}
-  </div>
-
-  <!-- Columna Derecha (4/12): Consolidación FIFO + Subida CSV Visible + Bóveda SHA-256 -->
-  <div class="xl:col-span-4 min-w-0 space-y-5">
-    <!-- Paso 2: Consolidación Libro Maestro y FIFO AEAT -->
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
-      <div class="space-y-1">
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]">
-          Consolidación Fiscal
-        </span>
-        <h2 class="text-xl font-semibold text-[#F0F2F5]">2. Consolidar Libro Maestro y FIFO</h2>
-        <p class="text-[15px] text-[#C4CBD4]">
-          Unifica API + CSV, valora en EUR y recalcula colas FIFO AEAT.
-        </p>
-      </div>
-
-      <form
-        hx-post="/api/v1/proceso/recalcular"
-        hx-target="#estado-recalculo-panel"
-        hx-swap="outerHTML"
-        class="space-y-3"
-      >
-        <input type="hidden" name="segundo_plano" value="1" />
-        <label class="inline-flex items-center gap-2.5 text-[15px] text-[#C4CBD4] cursor-pointer">
-          <input type="checkbox" name="sin_red" value="true" class="w-4 h-4 accent-[#8AB4F8]" />
-          Modo Offline (solo caché local EUR)
-        </label>
-
-        <div>
-          <button
-            type="submit"
-            class="w-full inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#7DD9A5] hover:bg-[#95E4B7] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all cursor-pointer"
-          >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            Recalcular Libro Maestro y FIFO
-          </button>
+<!-- Flujo en 3 pasos alineados (API -> CSV -> Recálculo FIFO) + Bóveda SHA-256 a ancho completo -->
+<div class="space-y-5">
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+    <!-- Paso 1: Sincronización API Read-Only -->
+    <article class="bg-[#20252C] border border-[#8AB4F8]/25 rounded-xl p-5 flex flex-col justify-between gap-4 min-w-0">
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold text-[#F0F2F5] truncate">
+            1. Extracción Automática vía API Read-Only
+          </h2>
+          {% if api_configurada %}
+          <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]">
+            <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Lista
+          </span>
+          {% else %}
+          <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
+            <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Sin claves
+          </span>
+          {% endif %}
         </div>
-      </form>
-
-      {% include "fragments/estado_recalculo.html" %}
-    </div>
-
-    <!-- Paso 3: Complementar CSV (Siempre visible y destacado) -->
-    <div class="bg-[#20252C] border border-[#8AB4F8]/25 rounded-xl p-5 space-y-4">
-      <div class="space-y-1">
-        <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#8AB4F8]/10 text-[#8AB4F8]">
-          Respaldo y Pares Antiguos
-        </span>
-        <h2 class="text-xl font-semibold text-[#F0F2F5]">3. Complementar CSV (Opcional)</h2>
         <p class="text-[15px] text-[#C4CBD4]">
-          Sube el extracto de <em>Generar todos los extractos</em> (.csv, .zip, .tar.gz) para cubrir pares deslistados (ej. BUSD).
+          Extrae automáticamente Spot, Simple Earn, Fiat y traspasos.
+        </p>
+      </div>
+
+      {% include "fragments/estado_sincronizacion.html" %}
+    </article>
+
+    <!-- Paso 2: Complementar con CSV de Transacciones de Binance -->
+    <article class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-4 min-w-0">
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold text-[#F0F2F5] truncate">
+            2. Complementar CSV de Transacciones
+          </h2>
+          <span class="shrink-0 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-white/5 text-[#ADB6C2]">
+            Opcional
+          </span>
+        </div>
+        <p class="text-[15px] text-[#C4CBD4]">
+          En Binance: <strong class="text-[#F0F2F5]">Billetera → Historial de transacciones → Generar todos los extractos</strong> (.csv, .zip, .tar.gz).
         </p>
       </div>
 
       <form
+        x-data="{ subiendo: false }"
         hx-post="/api/v1/ingesta/csv"
         hx-encoding="multipart/form-data"
         hx-target="#zona-resultado-ingesta"
         hx-swap="innerHTML"
-        hx-indicator="#indicador-csv"
-        class="space-y-3"
+        x-on:htmx:before-request="subiendo = true"
+        x-on:htmx:after-request="subiendo = false"
+        class="flex-1 flex flex-col justify-between gap-3"
       >
-        <div class="space-y-1.5">
-          <label for="archivos_csv" class="block text-[15px] font-semibold text-[#F0F2F5]">
-            Seleccionar extracto (.csv / .zip / .tar.gz)
-          </label>
-          <input
-            id="archivos_csv"
-            name="archivos"
-            type="file"
-            multiple
-            accept=".csv,.zip,.tar.gz,.tgz"
-            required
-            class="w-full p-2 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] file:mr-3 file:h-9 file:px-3.5 file:rounded-lg file:border file:border-white/20 file:bg-[#2B333E] file:text-[#F0F2F5] file:font-medium file:cursor-pointer"
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
+        <input
+          id="archivos_csv"
+          name="archivos"
+          type="file"
+          multiple
+          accept=".csv,.zip,.tar.gz,.tgz"
+          required
+          aria-label="Seleccionar fichero CSV o comprimido de transacciones de Binance"
+          class="w-full h-11 px-2 py-1.5 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] file:mr-3 file:h-8 file:px-3 file:rounded-md file:border file:border-white/20 file:bg-[#2B333E] file:text-[#F0F2F5] file:font-medium file:cursor-pointer"
+        />
+
+        <div class="space-y-2">
           <button
             type="submit"
-            class="w-full inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all cursor-pointer"
+            x-bind:disabled="subiendo"
+            class="relative overflow-hidden w-full inline-flex items-center justify-center gap-2 h-11 px-4 rounded-lg text-[15px] font-semibold shadow-sm transition-all cursor-pointer"
+            x-bind:class="subiendo
+              ? 'bg-[#1A1D23] border border-[#8AB4F8]/50 text-[#F0F2F5] cursor-wait'
+              : 'bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F]'"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <span
+              x-show="subiendo"
+              x-cloak
+              class="absolute inset-y-0 left-0 w-2/3 bg-[#8AB4F8]/25 animate-pulse"
+              aria-hidden="true"
+            ></span>
+            <svg x-show="!subiendo" class="relative z-10 w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
             </svg>
-            Subir y Archivar CSV en Bóveda
+            <svg x-show="subiendo" x-cloak class="relative z-10 w-5 h-5 shrink-0 animate-spin text-[#8AB4F8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182" />
+            </svg>
+            <span class="relative z-10" x-text="subiendo ? 'Subiendo y archivando CSV...' : 'Subir y Archivar CSV en Bóveda'"></span>
           </button>
-          <span id="indicador-csv" class="htmx-indicator text-[15px] text-[#8AB4F8]">Procesando archivo...</span>
+
+          <div id="zona-resultado-ingesta" aria-live="polite" class="min-h-[24px] flex items-center text-[15px] text-[#ADB6C2]">
+            <span>Añade años antiguos o pares deslistados (ej. BUSD).</span>
+          </div>
         </div>
       </form>
+    </article>
 
-      <div id="zona-resultado-ingesta" aria-live="polite"></div>
+    <!-- Paso 3: Recalcular Libro Maestro y FIFO -->
+    <article class="bg-[#20252C] border border-[#7DD9A5]/25 rounded-xl p-5 flex flex-col justify-between gap-4 min-w-0">
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold text-[#F0F2F5] truncate">
+            3. Recalcular Libro Maestro y FIFO
+          </h2>
+          <span class="shrink-0 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]">
+            Paso Final
+          </span>
+        </div>
+        <p class="text-[15px] text-[#C4CBD4]">
+          Unifica API + CSV, valora en EUR y recalcula las colas FIFO AEAT.
+        </p>
+      </div>
+
+      {% include "fragments/estado_recalculo.html" %}
+    </article>
+  </section>
+
+  <!-- Bóveda Documental SHA-256 a ancho completo y sin desplazador -->
+  <section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 class="text-xl font-semibold text-[#F0F2F5]">Bóveda Documental SHA-256</h2>
+        <span class="text-[15px] text-[#ADB6C2]">Custodia inmutable de extractos y descargas registradas</span>
+      </div>
+      <span class="px-2.5 py-0.5 rounded-md bg-white/5 text-[#C4CBD4] text-[15px] font-medium tabular-nums">
+        {{ boveda_total }} archivos
+      </span>
     </div>
 
-    <!-- Paso 4: Bóveda Documental SHA-256 -->
-    <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-3">
-      <h2 class="text-xl font-semibold text-[#F0F2F5]">Bóveda Documental SHA-256</h2>
-      {% include "fragments/tabla_boveda.html" %}
-    </div>
-  </div>
-</section>
+    {% include "fragments/tabla_boveda.html" %}
+  </section>
+</div>

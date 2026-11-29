@@ -7,12 +7,12 @@
     <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
       Panel Fiscal y Custodia Binance
     </h1>
-    <p class="text-base text-[#C4CBD4]">
-      Extracción API Read-Only, bóveda SHA-256, cálculo FIFO AEAT y resumen del ejercicio.
+    <p class="text-[15px] text-[#C4CBD4]">
+      Sincronización API Read-Only, complemento CSV de transacciones Binance, recálculo FIFO AEAT y custodia SHA-256.
     </p>
   </div>
 
-  <div class="flex flex-wrap items-center gap-3">
+  <div class="flex flex-wrap items-center gap-3 shrink-0">
     <form method="get" action="/" class="flex items-center gap-2.5">
       <label for="anio_dashboard" class="text-[15px] font-medium text-[#C4CBD4]">Ejercicio:</label>
       <select
@@ -29,16 +29,6 @@
     </form>
 
     <a
-      href="/balance{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all"
-    >
-      <svg class="w-5 h-5 text-[#8AB4F8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
-      </svg>
-      Balance y Analítica
-    </a>
-
-    <a
       href="/api/v1/informes/descargar/xlsx{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
       class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all"
     >
@@ -50,75 +40,80 @@
   </div>
 </section>
 
-<!-- Tarjetas KPI Hero (badges informativos pasivos sin aspecto de botón) -->
-<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
+<!-- Tarjetas KPI Hero con semántica positiva/negativa/neutral -->
+{% set rendimientos_totales = resumen.ingresos_earn_eur + resumen.ingresos_airdrops_otros_eur %}
+<section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Ganancia / Pérdida Neta FIFO</span>
       <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}bg-[#7DD9A5]/10 text-[#7DD9A5]{% else %}bg-[#FF9292]/10 text-[#FF9292]{% endif %}">
         Base Ahorro
       </span>
     </div>
-    <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-      {{ resumen.ganancia_patrimonial_neta_eur }} €
+    <div class="text-3xl font-bold tabular-nums font-mono {% if resumen.ganancia_patrimonial_neta_eur > 0 %}text-[#7DD9A5]{% elif resumen.ganancia_patrimonial_neta_eur < 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
+      {% if resumen.ganancia_patrimonial_neta_eur > 0 %}+{% endif %}{{ resumen.ganancia_patrimonial_neta_eur }} €
     </div>
-    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
       Transmisión: {{ resumen.valor_transmision_total_eur }} € · Coste: {{ resumen.coste_adquisicion_total_eur }} €
     </p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Ingresos Earn y Airdrops</span>
       <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
         Rendimientos
       </span>
     </div>
-    <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
-      {{ resumen.ingresos_earn_eur + resumen.ingresos_airdrops_otros_eur }} €
+    <div class="text-3xl font-bold tabular-nums font-mono {% if rendimientos_totales > 0 %}text-[#7DD9A5]{% else %}text-[#F0F2F5]{% endif %}">
+      {% if rendimientos_totales > 0 %}+{% endif %}{{ rendimientos_totales }} €
     </div>
-    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
       Earn: {{ resumen.ingresos_earn_eur }} € · Airdrops: {{ resumen.ingresos_airdrops_otros_eur }} €
     </p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Comisiones Pagadas</span>
       <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
         Fees
       </span>
     </div>
-    <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
+    <div class="text-3xl font-bold tabular-nums font-mono {% if resumen.comisiones_totales_eur > 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
       {{ resumen.comisiones_totales_eur }} €
     </div>
-    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
-      Reembolsos (Rebates): {{ resumen.reembolsos_fee_eur }} €
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
+      Reembolsos: <span class="{% if resumen.reembolsos_fee_eur > 0 %}text-[#7DD9A5]{% endif %}">{% if resumen.reembolsos_fee_eur > 0 %}+{% endif %}{{ resumen.reembolsos_fee_eur }} €</span>
     </p>
   </div>
 
-  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
+  <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-2">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Operaciones y Cuadre</span>
       {% if descuadres == 0 and resumen.huecos_fifo_detectados == 0 %}
       <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]">
         <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Cuadrado
       </span>
+      {% elif descuadres > 0 %}
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#FF9292]/10 text-[#FF9292]">
+        <span class="w-2 h-2 rounded-full bg-[#FF9292]"></span>Descuadre ({{ descuadres }})
+      </span>
       {% else %}
       <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
-        <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Revisar ({{ descuadres + resumen.huecos_fifo_detectados }})
+        <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Huecos ({{ resumen.huecos_fifo_detectados }})
       </span>
       {% endif %}
     </div>
     <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
       {{ resumen.total_transacciones }}
     </div>
-    <p class="text-[15px] text-[#ADB6C2] tabular-nums">
-      Bóveda SHA-256: {{ total_archivos_boveda }} · Huecos FIFO: {{ resumen.huecos_fifo_detectados }}
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
+      Bóveda: {{ total_archivos_boveda }} · Huecos FIFO: <span class="{% if resumen.huecos_fifo_detectados > 0 %}text-[#F2CC7D]{% else %}text-[#7DD9A5]{% endif %}">{{ resumen.huecos_fifo_detectados }}</span>
     </p>
   </div>
 </section>
 
-<!-- Extracción API, Consolidación FIFO, CSV Complementario y Bóveda Documental -->
+<!-- 3 Pasos (API -> CSV -> Recálculo FIFO) + Bóveda Documental SHA-256 -->
 {% include "fragments/panel_extraccion_boveda.html" %}
 {% endblock %}

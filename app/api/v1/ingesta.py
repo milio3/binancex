@@ -157,6 +157,7 @@ def construir_contexto_estado_sync(db: Session) -> dict[str, Any]:
     prog = estado["progreso"]
     transcurrido_txt = _formatear_duracion(prog.get("transcurrido_seg") if prog else 0)
     restante_txt = _formatear_duracion(prog.get("restante_estimado_seg") if prog else None)
+    cfg = obtener_configuracion()
 
     return {
         "estado": estado,
@@ -164,6 +165,8 @@ def construir_contexto_estado_sync(db: Session) -> dict[str, Any]:
         "total_eventos_api_bd": sum(conteo_por_dom.values()),
         "transcurrido_txt": transcurrido_txt,
         "restante_txt": restante_txt,
+        "api_configurada": bool(cfg.BINANCE_API_KEY and cfg.BINANCE_API_SECRET),
+        "fecha_inicio_defecto": cfg.FECHA_INICIO_HISTORIAL,
     }
 
 
@@ -247,14 +250,14 @@ def _tarea_sincronizar_en_segundo_plano(
 
 def _render_banner_html(titulo: str, detalle: str, tipo: str = "success") -> str:
     colores = {
-        "success": "bg-[#7DD9A5]/12 border-[#7DD9A5]/30 text-[#7DD9A5]",
-        "warning": "bg-[#F2CC7D]/12 border-[#F2CC7D]/30 text-[#F2CC7D]",
-        "danger": "bg-[#FF9292]/12 border-[#FF9292]/30 text-[#FF9292]",
-    }.get(tipo, "bg-[#8AB4F8]/12 border-[#8AB4F8]/30 text-[#8AB4F8]")
+        "success": "bg-[#7DD9A5]/10 border-[#7DD9A5]/30 text-[#7DD9A5]",
+        "warning": "bg-[#F2CC7D]/10 border-[#F2CC7D]/30 text-[#F2CC7D]",
+        "danger": "bg-[#FF9292]/10 border-[#FF9292]/30 text-[#FF9292]",
+    }.get(tipo, "bg-[#8AB4F8]/10 border-[#8AB4F8]/30 text-[#8AB4F8]")
     return (
-        f'<div class="rounded-xl border p-5 {colores} text-base leading-relaxed">'
-        f'<p class="font-semibold text-[#F0F2F5]">{html.escape(titulo)}</p>'
-        f'<p class="mt-1 text-[#C4CBD4]">{html.escape(detalle)}</p>'
+        f'<div class="rounded-lg border px-3.5 py-2 {colores} text-[15px] leading-snug">'
+        f'<span class="font-semibold">{html.escape(titulo)}:</span> '
+        f'<span class="text-[#C4CBD4]">{html.escape(detalle)}</span>'
         f"</div>"
     )
 
@@ -342,8 +345,14 @@ def iniciar_sincronizacion_api(
     if not cfg.BINANCE_API_KEY or not cfg.BINANCE_API_SECRET:
         msg = "Configura BINANCE_API_KEY y BINANCE_API_SECRET en tu fichero .env antes de sincronizar por API."
         if "HX-Request" in request.headers:
-            return HTMLResponse(
-                f'<div id="estado-sync-panel">{_render_banner_html("Credenciales API no configuradas", msg, "warning")}</div>'
+            ctx = construir_contexto_estado_sync(db)
+            ctx["estado"] = dict(ctx["estado"])
+            ctx["estado"]["error"] = msg
+            ctx["estado"]["ultimo_mensaje"] = msg
+            return templates.TemplateResponse(
+                request=request,
+                name="fragments/estado_sincronizacion.html",
+                context=ctx,
             )
         return JSONResponse({"ok": False, "detail": msg}, status_code=400)
 

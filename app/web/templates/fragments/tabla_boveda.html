@@ -1,18 +1,20 @@
 <div id="contenedor-boveda-tabla" hx-get="/api/v1/ingesta/boveda?pagina={{ boveda_pagina }}&tamano={{ boveda_tamano }}" hx-trigger="bovedaActualizada from:body" hx-swap="outerHTML" class="space-y-3">
   {% if archivos %}
-  <ul class="space-y-2.5">
+  <ul class="divide-y divide-white/10 rounded-lg bg-[#1A1D23] border border-white/10">
     {% for arq in archivos %}
-    <li class="rounded-lg bg-[#1A1D23] border border-white/10 px-4 py-3 space-y-1.5 min-w-0">
-      <div class="flex items-center justify-between gap-2 min-w-0">
+    <li class="px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3 min-w-0 hover:bg-[#303844]/30 transition-colors">
+      <div class="flex items-center gap-3 min-w-0">
+        <span class="shrink-0 px-2.5 py-0.5 rounded-md text-[15px] font-medium {% if 'API' in arq.tipo_origen %}bg-[#8AB4F8]/10 text-[#8AB4F8]{% else %}bg-[#7DD9A5]/10 text-[#7DD9A5]{% endif %}">
+          {{ arq.tipo_origen }}
+        </span>
         <span class="text-[15px] font-medium text-[#F0F2F5] truncate min-w-0" title="{{ arq.nombre_archivo }}">
           {{ arq.nombre_archivo }}
         </span>
-        <span class="shrink-0 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#8AB4F8]/10 text-[#8AB4F8]">
-          {{ arq.tipo_origen }}
-        </span>
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[15px] text-[#ADB6C2] tabular-nums">
-        <span>SHA <span class="font-mono">{{ arq.sha256[:12] }}…</span> · {{ arq.registros_detectados }} reg.</span>
+
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-1 shrink-0 text-[15px] text-[#ADB6C2] tabular-nums">
+        <span>SHA <span class="font-mono text-[#8AB4F8]">{{ arq.sha256[:12] }}…</span></span>
+        <span>{{ arq.registros_detectados }} reg.</span>
         <span>{{ arq.creado_en_madrid[:16].replace('T', ' ') }}</span>
       </div>
     </li>
@@ -49,6 +51,6 @@
     </div>
   </div>
   {% else %}
-  <p class="text-base text-[#ADB6C2]">Todavía no se ha archivado ningún fichero en la bóveda local.</p>
+  <p class="text-[15px] text-[#ADB6C2]">Todavía no se ha archivado ningún fichero en la bóveda local.</p>
   {% endif %}
 </div>
