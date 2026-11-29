@@ -1,5 +1,5 @@
 {% extends "layouts/base.html" %}
-{% block title %}Panel Fiscal AEAT — BinanceX{% endblock %}
+{% block title %}Panel Fiscal y Custodia — BinanceX{% endblock %}
 
 {% block content %}
 <section class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -8,7 +8,7 @@
       Panel Fiscal y Custodia Binance
     </h1>
     <p class="text-base text-[#C4CBD4]">
-      Consolidación cronológica FIFO AEAT, conciliación API + CSV y bóveda SHA-256.
+      Extracción API Read-Only, bóveda SHA-256, cálculo FIFO AEAT y resumen del ejercicio.
     </p>
   </div>
 
@@ -29,36 +29,34 @@
     </form>
 
     <a
-      href="/graficas{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] font-medium text-[#F0F2F5] transition-colors"
+      href="/balance{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
+      class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all"
     >
-      Ver Gráficas
+      <svg class="w-5 h-5 text-[#8AB4F8]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+      </svg>
+      Balance y Analítica
     </a>
 
     <a
       href="/api/v1/informes/descargar/xlsx{% if anio_seleccionado %}?anio={{ anio_seleccionado }}{% endif %}"
-      class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-[15px] font-semibold transition-colors"
+      class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all"
     >
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
       </svg>
-      Descargar Excel (10 Hojas)
+      Descargar Excel AEAT
     </a>
   </div>
 </section>
 
-<!-- Tarjetas KPI Hero organizadas -->
+<!-- Tarjetas KPI Hero (badges informativos pasivos sin aspecto de botón) -->
 <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
   <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Ganancia / Pérdida Neta FIFO</span>
-      <span class="px-2.5 py-0.5 rounded-full text-[15px] font-medium tabular-nums
-        {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}
-          bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30
-        {% else %}
-          bg-[#FF9292]/15 text-[#FF9292] border border-[#FF9292]/30
-        {% endif %}">
-        Ahorro
+      <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}bg-[#7DD9A5]/10 text-[#7DD9A5]{% else %}bg-[#FF9292]/10 text-[#FF9292]{% endif %}">
+        Base Ahorro
       </span>
     </div>
     <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
@@ -72,7 +70,7 @@
   <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Ingresos Earn y Airdrops</span>
-      <span class="px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30">
+      <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
         Rendimientos
       </span>
     </div>
@@ -87,7 +85,7 @@
   <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Comisiones Pagadas</span>
-      <span class="px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
+      <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
         Fees
       </span>
     </div>
@@ -103,12 +101,12 @@
     <div class="flex items-center justify-between gap-2">
       <span class="text-[15px] font-medium text-[#C4CBD4]">Operaciones y Cuadre</span>
       {% if descuadres == 0 and resumen.huecos_fifo_detectados == 0 %}
-      <span class="px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30">
-        Cuadrado
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]">
+        <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Cuadrado
       </span>
       {% else %}
-      <span class="px-2.5 py-0.5 rounded-full text-[15px] font-medium bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30">
-        Revisar ({{ descuadres + resumen.huecos_fifo_detectados }})
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
+        <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Revisar ({{ descuadres + resumen.huecos_fifo_detectados }})
       </span>
       {% endif %}
     </div>
@@ -121,82 +119,6 @@
   </div>
 </section>
 
-<!-- Últimas transacciones o guía de inicio rápido -->
-<section class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-    <div>
-      <h2 class="text-xl font-semibold text-[#F0F2F5]">Actividad Reciente en el Libro Maestro</h2>
-      <p class="text-[15px] text-[#ADB6C2]">Últimos 6 apuntes unificados API + CSV.</p>
-    </div>
-    <div class="flex items-center gap-3">
-      <a href="/ingesta" class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] font-medium text-[#F0F2F5] inline-flex items-center">
-        Sincronizar API / CSV
-      </a>
-      <a href="/transacciones" class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] font-medium text-[#8AB4F8] inline-flex items-center">
-        Ver Todas
-      </a>
-    </div>
-  </div>
-
-  {% if ultimas_tx %}
-  <div class="overflow-x-auto">
-    <table class="w-full text-left border-collapse">
-      <thead>
-        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-          <th class="py-2.5 px-4 font-semibold">Fecha (Madrid)</th>
-          <th class="py-2.5 px-4 font-semibold">Operación</th>
-          <th class="py-2.5 px-4 font-semibold">Moneda que Entra</th>
-          <th class="py-2.5 px-4 font-semibold">Moneda que Sale</th>
-          <th class="py-2.5 px-4 font-semibold">Comisión</th>
-          <th class="py-2.5 px-4 font-semibold text-right">Valor EUR</th>
-          <th class="py-2.5 px-4 font-semibold">Origen</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for tx in ultimas_tx %}
-        <tr class="h-12 border-b border-white/10 hover:bg-[#303844]/40 transition-colors">
-          <td class="py-2.5 px-4 text-[15px] text-[#ADB6C2] tabular-nums">{{ tx.fecha_madrid[:19].replace('T', ' ') }}</td>
-          <td class="py-2.5 px-4 text-[15px] font-semibold text-[#F0F2F5]">{{ tx.tipo_evento }}</td>
-          <td class="py-2.5 px-4 whitespace-nowrap">
-            {% if tx.moneda_entrada %}
-            <span class="inline-flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-[#1E2A24] text-[#98C9A3] text-[15px] font-semibold">{{ tx.moneda_entrada }}</span>
-              <span class="text-[15px] text-[#98C9A3] tabular-nums font-mono">+{{ tx.cantidad_entrada }}</span>
-            </span>
-            {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
-          </td>
-          <td class="py-2.5 px-4 whitespace-nowrap">
-            {% if tx.moneda_salida %}
-            <span class="inline-flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-[#2B2122] text-[#D99B9B] text-[15px] font-semibold">{{ tx.moneda_salida }}</span>
-              <span class="text-[15px] text-[#D99B9B] tabular-nums font-mono">-{{ tx.cantidad_salida }}</span>
-            </span>
-            {% else %}<span class="text-[15px] text-[#6D7785]">—</span>{% endif %}
-          </td>
-          <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4] tabular-nums font-mono">
-            {% if tx.moneda_comision %}{{ tx.cantidad_comision }} {{ tx.moneda_comision }}{% else %}—{% endif %}
-          </td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">
-            {% if tx.valor_eur_operacion is not none %}{{ "%.2f"|format(tx.valor_eur_operacion) }} €{% else %}Pendiente{% endif %}
-          </td>
-          <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ tx.origen_dato }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-  {% else %}
-  <div class="rounded-xl bg-[#1A1D23] border border-white/10 p-6 text-center space-y-3">
-    <p class="text-lg font-medium text-[#F0F2F5]">Tu bóveda local está lista para recibir tus datos de Binance.</p>
-    <p class="text-base text-[#C4CBD4] max-w-2xl mx-auto">
-      Accede a <strong>Extracción API</strong> para sincronizar tu historial Read-Only de Binance en tiempo real y/o complementar con extractos anuales (.tar.gz / .csv).
-    </p>
-    <div>
-      <a href="/ingesta" class="inline-flex items-center gap-2 h-11 px-6 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-base font-semibold">
-        Sincronizar API Binance
-      </a>
-    </div>
-  </div>
-  {% endif %}
-</section>
+<!-- Extracción API, Consolidación FIFO, CSV Complementario y Bóveda Documental -->
+{% include "fragments/panel_extraccion_boveda.html" %}
 {% endblock %}

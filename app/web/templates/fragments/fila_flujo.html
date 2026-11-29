@@ -248,11 +248,11 @@
         hx-target="#fila-flujo-{{ it.id }}"
         hx-swap="outerHTML"
         title="{% if it.es_traspaso_propio %}Traspaso entre carteras propias (no gravable). Pulsa para cambiar.{% else %}Disposición o pago a tercero (gravable). Pulsa para cambiar.{% endif %}"
-        class="h-9 px-2.5 rounded-lg text-[15px] font-medium cursor-pointer transition-colors
+        class="h-9 px-2.5 rounded-lg text-[15px] font-medium border shadow-sm active:scale-[0.98] cursor-pointer transition-all
         {% if it.es_traspaso_propio %}
-          bg-[#7DD9A5]/12 text-[#7DD9A5] ring-1 ring-inset ring-[#7DD9A5]/25 hover:bg-[#7DD9A5]/20
+          bg-[#2B333E] hover:bg-[#36404E] text-[#7DD9A5] border-[#7DD9A5]/35
         {% else %}
-          bg-[#F2CC7D]/12 text-[#F2CC7D] ring-1 ring-inset ring-[#F2CC7D]/25 hover:bg-[#F2CC7D]/20
+          bg-[#2B333E] hover:bg-[#36404E] text-[#F2CC7D] border-[#F2CC7D]/35
         {% endif %}"
       >
         {% if it.es_traspaso_propio %}Propio{% else %}Pago a Tercero{% endif %}
@@ -266,11 +266,11 @@
         data-tx-titulo="{{ it.sentido }} · {{ it.cantidad_texto }} {{ it.moneda }} ({{ it.fecha_madrid }})"
         data-tx-nota="{{ it.notas or '' }}"
         title="{% if it.notas %}Nota: {{ it.notas }}{% else %}Añadir nota manual{% endif %}"
-        class="h-9 px-2.5 rounded-lg text-[15px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors
+        class="h-9 px-2.5 rounded-lg text-[15px] font-medium border shadow-sm active:scale-[0.98] inline-flex items-center gap-1.5 cursor-pointer transition-all
         {% if it.notas %}
-          bg-[#F2CC7D]/12 hover:bg-[#F2CC7D]/20 text-[#F2CC7D] ring-1 ring-inset ring-[#F2CC7D]/30
+          bg-[#2B333E] hover:bg-[#36404E] text-[#F2CC7D] border-[#F2CC7D]/40
         {% else %}
-          bg-[#282F38] hover:bg-[#303844] text-[#C4CBD4] hover:text-[#F0F2F5] border border-white/10
+          bg-[#2B333E] hover:bg-[#36404E] text-[#F0F2F5] border-white/20
         {% endif %}"
       >
         {% if it.notas %}

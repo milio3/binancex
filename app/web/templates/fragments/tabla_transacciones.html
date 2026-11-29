@@ -1,44 +1,41 @@
 <div class="space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-4">
+  <!-- Cabecera superior limpia con contador y leyenda de colores -->
+  <div class="flex flex-wrap items-center justify-between gap-3">
     <p class="text-[15px] text-[#C4CBD4] tabular-nums">
-      Mostrando página <strong>{{ pagina }}</strong> de <strong>{{ total_paginas }}</strong> ({{ total }} transacciones encontradas)
+      <strong class="text-[#F0F2F5]">{{ total }}</strong> transacciones encontradas
     </p>
-    <div class="flex items-center gap-3">
-      {% if pagina > 1 %}
-      <button
-        type="button"
-        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina - 1 }}&tamano={{ tamano }}&anio={{ anio or '' }}&tipo={{ tipo }}&moneda={{ moneda }}&origen={{ origen }}&q={{ q }}"
-        hx-target="#contenedor-tabla-tx"
-        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
-      >
-        Anterior
-      </button>
-      {% endif %}
-      {% if pagina < total_paginas %}
-      <button
-        type="button"
-        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina + 1 }}&tamano={{ tamano }}&anio={{ anio or '' }}&tipo={{ tipo }}&moneda={{ moneda }}&origen={{ origen }}&q={{ q }}"
-        hx-target="#contenedor-tabla-tx"
-        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
-      >
-        Siguiente
-      </button>
-      {% endif %}
+
+    <div class="flex flex-wrap items-center gap-3 text-[15px]">
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#7DD9A5]/10 text-[#7DD9A5]">
+        <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Entradas
+      </span>
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#FF9292]/10 text-[#FF9292]">
+        <span class="w-2 h-2 rounded-full bg-[#FF9292]"></span>Salidas
+      </span>
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#8AB4F8]/10 text-[#8AB4F8]">
+        <span class="w-2 h-2 rounded-full bg-[#8AB4F8]"></span>Intercambios Binance
+      </span>
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#F2CC7D]/10 text-[#F2CC7D]">
+        <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Earn / Airdrops / Rebates
+      </span>
+      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-white/5 text-[#ADB6C2]">
+        <span class="w-2 h-2 rounded-full bg-[#ADB6C2]"></span>Mov. Internos
+      </span>
     </div>
   </div>
 
   {% if items %}
-  <div class="overflow-x-auto">
+  <div class="overflow-x-auto rounded-lg border border-white/10 bg-[#1A1D23]">
     <table class="w-full text-left border-collapse">
       <thead>
-        <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-          <th class="py-3 px-4 font-semibold">Fecha Madrid</th>
-          <th class="py-3 px-4 font-semibold">Operación / Origen</th>
-          <th class="py-3 px-4 font-semibold">Moneda que Entra</th>
-          <th class="py-3 px-4 font-semibold">Moneda que Sale</th>
-          <th class="py-3 px-4 font-semibold">Comisión</th>
-          <th class="py-3 px-4 font-semibold text-right">Valor EUR</th>
-          <th class="py-3 px-4 font-semibold">Fuente / Clasificación</th>
+        <tr class="border-b border-white/15 bg-[#20252C] text-[15px] text-[#ADB6C2]">
+          <th class="py-2.5 px-3 font-semibold whitespace-nowrap">Fecha Madrid</th>
+          <th class="py-2.5 px-3 font-semibold">Tipo / Operación</th>
+          <th class="py-2.5 px-3 font-semibold">Entra (+)</th>
+          <th class="py-2.5 px-3 font-semibold">Sale (-)</th>
+          <th class="py-2.5 px-3 font-semibold">Comisión</th>
+          <th class="py-2.5 px-3 font-semibold text-right">Valor EUR</th>
+          <th class="py-2.5 px-3 font-semibold text-right">Fuente / Fiscal</th>
         </tr>
       </thead>
       <tbody>
@@ -47,6 +44,79 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+
+  <!-- Paginador completo en la parte inferior -->
+  {% set qs_tx = "tamano=" ~ tamano ~ "&anio=" ~ (anio or '') ~ "&tipo=" ~ (tipo | urlencode) ~ "&moneda=" ~ (moneda | urlencode) ~ "&origen=" ~ (origen | urlencode) ~ "&q=" ~ (q | urlencode) %}
+  {% set inicio_reg = ((pagina - 1) * tamano) + 1 %}
+  {% set fin_reg = [pagina * tamano, total] | min %}
+  <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+      Mostrando <strong class="text-[#F0F2F5]">{{ inicio_reg }}–{{ fin_reg }}</strong> de <strong class="text-[#F0F2F5]">{{ total }}</strong>
+      · Página <strong class="text-[#F0F2F5]">{{ pagina }}</strong> de <strong class="text-[#F0F2F5]">{{ total_paginas }}</strong>
+    </p>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        {% if pagina > 1 %}
+        hx-get="/api/v1/transacciones/tabla?pagina=1&{{ qs_tx }}"
+        hx-target="#contenedor-tabla-tx"
+        class="h-11 px-3.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        {% else %}
+        disabled
+        class="h-11 px-3.5 rounded-lg bg-[#1A1D23] border border-white/10 text-[15px] text-[#6D7785] cursor-not-allowed"
+        {% endif %}
+      >
+        Primera
+      </button>
+
+      <button
+        type="button"
+        {% if pagina > 1 %}
+        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina - 1 }}&{{ qs_tx }}"
+        hx-target="#contenedor-tabla-tx"
+        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        {% else %}
+        disabled
+        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/10 text-[15px] text-[#6D7785] cursor-not-allowed"
+        {% endif %}
+      >
+        Anterior
+      </button>
+
+      <span class="h-11 px-4 rounded-lg bg-[#20252C] border border-white/10 text-[15px] font-semibold text-[#8AB4F8] inline-flex items-center tabular-nums">
+        {{ pagina }} / {{ total_paginas }}
+      </span>
+
+      <button
+        type="button"
+        {% if pagina < total_paginas %}
+        hx-get="/api/v1/transacciones/tabla?pagina={{ pagina + 1 }}&{{ qs_tx }}"
+        hx-target="#contenedor-tabla-tx"
+        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        {% else %}
+        disabled
+        class="h-11 px-4 rounded-lg bg-[#1A1D23] border border-white/10 text-[15px] text-[#6D7785] cursor-not-allowed"
+        {% endif %}
+      >
+        Siguiente
+      </button>
+
+      <button
+        type="button"
+        {% if pagina < total_paginas %}
+        hx-get="/api/v1/transacciones/tabla?pagina={{ total_paginas }}&{{ qs_tx }}"
+        hx-target="#contenedor-tabla-tx"
+        class="h-11 px-3.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
+        {% else %}
+        disabled
+        class="h-11 px-3.5 rounded-lg bg-[#1A1D23] border border-white/10 text-[15px] text-[#6D7785] cursor-not-allowed"
+        {% endif %}
+      >
+        Última
+      </button>
+    </div>
   </div>
   {% else %}
   <div class="rounded-xl bg-[#1A1D23] border border-white/10 p-8 text-center">

@@ -47,7 +47,8 @@ def test_flujo_completo_web_ingesta_recalculo_y_descarga(entorno_aislado: dict[s
     assert client.get("/informes?anio=").status_code == 200
     resp_tabla_vacio = client.get("/api/v1/transacciones/tabla?anio=&tamano=10")
     assert resp_tabla_vacio.status_code == 200
-    assert "Mostrando página" in resp_tabla_vacio.text
+    assert "transacciones encontradas" in resp_tabla_vacio.text
+    assert "Página" in resp_tabla_vacio.text
 
     resp_graficas = client.get("/api/v1/informes/graficas?anio=&moneda=BTC")
     assert resp_graficas.status_code == 200
@@ -229,13 +230,49 @@ def test_maquetacion_ui_boveda_graficas_e_informes(entorno_aislado: dict[str, ob
 
     resp_informes = client.get("/informes")
     assert resp_informes.status_code == 200
-    assert "lg:grid-cols-2" in resp_informes.text
+    assert "Informes AEAT" in resp_informes.text
+    assert "Informes Summ" not in resp_informes.text
+    assert "lg:grid-cols-2" not in resp_informes.text
     assert "xl:grid-cols-5" not in resp_informes.text
+    assert "/api/v1/informes/descargar/individual/01/html" in resp_informes.text
+    assert "/api/v1/informes/descargar/individual/01/csv" in resp_informes.text
 
+    # Descarga individual en HTML y CSV (y 404 para ID inválido)
+    r_ind_html = client.get("/api/v1/informes/descargar/individual/04/html")
+    assert r_ind_html.status_code == 200
+    assert "04 Libro Maestro" in r_ind_html.text
+    r_ind_csv = client.get("/api/v1/informes/descargar/individual/04/csv")
+    assert r_ind_csv.status_code == 200
+    assert "Tipo Evento" in r_ind_csv.content.decode("utf-8-sig")
+    assert client.get("/api/v1/informes/descargar/individual/99/csv").status_code == 404
+
+    # Panel Fiscal unificado sustituye Actividad Reciente por Extracción API + CSV + Bóveda
+    resp_dash = client.get("/")
+    assert resp_dash.status_code == 200
+    assert "1. Extracción Automática vía API Read-Only" in resp_dash.text
+    assert "Subir y Archivar CSV en Bóveda" in resp_dash.text
+    assert "Actividad Reciente en el Libro Maestro" not in resp_dash.text
+    assert "Balance y Analítica" in resp_dash.text
+
+    # Balance y Analítica unificados en /balance y /graficas
     resp_graficas = client.get("/graficas")
     assert resp_graficas.status_code == 200
     assert "xl:grid-cols-2" in resp_graficas.text
     assert "h-64" not in resp_graficas.text
+
+    resp_unificado = client.get("/api/v1/informes/balance-analitica?anio=&divisa=EUR&moneda=BTC")
+    assert resp_unificado.status_code == 200
+    assert "Valor Total Cuenta al Cierre (EUR)" in resp_unificado.text
+    assert "Resultado Neto FIFO" in resp_unificado.text
+
+    # Libro Maestro muestra 25 filas por defecto, paginador inferior y colores de tipo
+    resp_tx_page = client.get("/transacciones")
+    assert resp_tx_page.status_code == 200
+    assert 'hx-get="/api/v1/transacciones/tabla?tamano=25"' in resp_tx_page.text
+    resp_tx_tbl = client.get("/api/v1/transacciones/tabla")
+    assert resp_tx_tbl.status_code == 200
+    assert "Primera" in resp_tx_tbl.text
+    assert "border-l-[#7DD9A5]" in resp_tx_tbl.text
 
 
 def test_resumen_fiat_balances_y_diagnostico_descuadres(entorno_aislado: dict[str, object]) -> None:
@@ -275,8 +312,8 @@ def test_resumen_fiat_balances_y_diagnostico_descuadres(entorno_aislado: dict[st
 
     resp_tabla_tx = client.get("/api/v1/transacciones/tabla?anio=2025&moneda=BTC")
     assert resp_tabla_tx.status_code == 200
-    assert "Moneda que Entra" in resp_tabla_tx.text
-    assert "Moneda que Sale" in resp_tabla_tx.text
+    assert "Entra (+)" in resp_tabla_tx.text
+    assert "Sale (-)" in resp_tabla_tx.text
 
     resp_informes = client.get("/informes")
     assert resp_informes.status_code == 200
@@ -333,7 +370,7 @@ def test_pestana_balance_mensual_eur_y_usd(entorno_aislado: dict[str, object]) -
     resp_pag = client.get("/balance")
     assert resp_pag.status_code == 200
     assert "Balance Mensual" in resp_pag.text
-    assert "Balance de Cuenta por Año y Mes" in resp_pag.text
+    assert "Balance Mensual y Analítica Fiscal" in resp_pag.text
     assert "800.00 €" in resp_pag.text
 
     resp_usd = client.get("/api/v1/informes/balance-mensual?anio=2025&divisa=USD")

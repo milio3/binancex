@@ -107,7 +107,7 @@ def fragmento_tabla_transacciones(
     origen: str | None = Query(default=None),
     q: str | None = Query(default=None),
     pagina: int = Query(default=1, ge=1),
-    tamano: int = Query(default=10, ge=1, le=200),
+    tamano: int = Query(default=25, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     """Fragmento HTML HTMX de la tabla paginada de transacciones."""

@@ -327,51 +327,293 @@ def generar_csv_zip_bytes(db: Session, anio: int | None = None) -> bytes:
     return buffer.getvalue()
 
 
-def generar_html_imprimible(db: Session, anio: int | None = None) -> str:
-    """Genera un informe HTML limpio y autocontenido optimizado para imprimir a PDF."""
-    tablas = construir_tablas_informes(db, anio=anio)
-    titulo_anio = f"Ejercicio {anio}" if anio else "Histórico Completo"
-    secciones: list[str] = []
+_CLAVES_POR_ID: dict[str, str] = {
+    "01": "01_Resumen_Fiscal_AEAT",
+    "02": "02_Ganancias_Capital_FIFO",
+    "03": "03_Ingresos_Earn_Airdrops",
+    "04": "04_Libro_Maestro",
+    "05": "05_Comisiones_Pagadas",
+    "06": "06_Trazabilidad_Fiat_Chain",
+    "07": "07_Lotes_FIFO_Vivos",
+    "08": "08_Tenencias_Anuales_M721",
+    "09": "09_No_Gravables",
+    "10": "10_Auditoria_Cuadre_Boveda",
+}
 
-    for nombre, (cabeceras, filas) in tablas.items():
+
+def obtener_tabla_informe_individual(
+    db: Session,
+    informe_id: str,
+    anio: int | None = None,
+) -> tuple[str, list[str], list[list[Any]]]:
+    """Obtiene la clave, cabeceras y filas de un único informe AEAT por su ID ('01'..'10')."""
+    id_norm = informe_id.strip().zfill(2)
+    clave = _CLAVES_POR_ID.get(id_norm)
+    if clave is None:
+        raise ValueError(f"Informe no válido: {informe_id}")
+    tablas = construir_tablas_informes(db, anio=anio)
+    cabeceras, filas = tablas[clave]
+    return clave, cabeceras, filas
+
+
+def generar_csv_individual_bytes(
+    db: Session,
+    informe_id: str,
+    anio: int | None = None,
+) -> tuple[str, bytes]:
+    """Genera un CSV UTF-8 con BOM para un único informe AEAT."""
+    clave, cabeceras, filas = obtener_tabla_informe_individual(db, informe_id=informe_id, anio=anio)
+    sio = io.StringIO()
+    escritor = csv.writer(sio)
+    escritor.writerow(cabeceras)
+    escritor.writerows(filas)
+    return clave, sio.getvalue().encode("utf-8-sig")
+
+
+def _es_celda_numerica(valor: Any) -> bool:
+    return isinstance(valor, (int, float, Decimal)) and not isinstance(valor, bool)
+
+
+def _formatear_celda_html(valor: Any) -> tuple[str, str]:
+    if valor is None or valor == "":
+        return "—", "muted"
+    if isinstance(valor, float):
+        texto = f"{valor:,.8f}".rstrip("0").rstrip(".") if abs(valor) < 1 else f"{valor:,.2f}"
+        return texto.replace(",", "_").replace(".", ",").replace("_", "."), "num"
+    if isinstance(valor, int) and not isinstance(valor, bool):
+        return str(valor), "num"
+    s = str(valor)
+    if s in {"CUADRADO", "SÍ", "OK"}:
+        return s, "badge-ok"
+    if s in {"DESCUADRE"}:
+        return s, "badge-warn"
+    return s, ""
+
+
+def _renderizar_documento_html(
+    titulo_doc: str,
+    subtitulo: str,
+    tablas_render: list[tuple[str, list[str], list[list[Any]]]],
+    limite_filas: int = 1000,
+) -> str:
+    """Construye una vista HTML editorial autocontenida y optimizada para impresión/PDF."""
+    secciones: list[str] = []
+    total_registros = sum(len(filas) for _, _, filas in tablas_render)
+
+    for nombre, cabeceras, filas in tablas_render:
+        titulo_sec = nombre.replace("_", " ")
         ths = "".join(f"<th>{html.escape(str(c))}</th>" for c in cabeceras)
         trs = []
-        for fila in filas[:500]:
-            tds = "".join(f"<td>{html.escape(str(celda))}</td>" for celda in fila)
-            trs.append(f"<tr>{tds}</tr>")
+        for fila in filas[:limite_filas]:
+            celdas = []
+            for celda in fila:
+                texto, clase = _formatear_celda_html(celda)
+                if clase == "badge-ok":
+                    contenido = f'<span class="pill pill-ok">{html.escape(texto)}</span>'
+                    celdas.append(f"<td>{contenido}</td>")
+                elif clase == "badge-warn":
+                    contenido = f'<span class="pill pill-warn">{html.escape(texto)}</span>'
+                    celdas.append(f"<td>{contenido}</td>")
+                elif clase == "num":
+                    celdas.append(f'<td class="num">{html.escape(texto)}</td>')
+                elif clase == "muted":
+                    celdas.append('<td class="muted">—</td>')
+                else:
+                    celdas.append(f"<td>{html.escape(texto)}</td>")
+            trs.append(f"<tr>{''.join(celdas)}</tr>")
+
+        if filas:
+            cuerpo_tabla = (
+                f'<div class="table-wrap"><table><thead><tr>{ths}</tr></thead>'
+                f'<tbody>{"".join(trs)}</tbody></table></div>'
+            )
+        else:
+            cuerpo_tabla = '<div class="empty">Sin registros para este periodo y concepto.</div>'
+
         nota_truncado = (
-            f"<p class='nota'>Mostrando 500 de {len(filas)} filas. Consulta el Excel o CSV para el listado íntegro.</p>"
-            if len(filas) > 500
+            f"<p class='nota'>Mostrando las primeras {limite_filas} de {len(filas)} filas. "
+            "Descarga la versión CSV o Excel para el listado íntegro.</p>"
+            if len(filas) > limite_filas
             else ""
         )
         secciones.append(
-            f"<section><h2>{html.escape(nombre.replace('_', ' '))}</h2>"
-            f"<table><thead><tr>{ths}</tr></thead><tbody>{''.join(trs)}</tbody></table>{nota_truncado}</section>"
+            f'<section class="card">'
+            f'<div class="card-head"><h2>{html.escape(titulo_sec)}</h2>'
+            f'<span class="count">{len(filas)} filas</span></div>'
+            f"{cuerpo_tabla}{nota_truncado}</section>"
         )
 
+    fecha_gen = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
     return f"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8" />
-<title>BinanceX — Informe Fiscal AEAT ({html.escape(titulo_anio)})</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{html.escape(titulo_doc)}</title>
 <style>
-body {{ font-family: system-ui, -apple-system, sans-serif; color: #111827; margin: 28px; line-height: 1.5; }}
-h1 {{ font-size: 24px; margin-bottom: 4px; }}
-.sub {{ color: #4B5563; margin-bottom: 24px; }}
-h2 {{ font-size: 18px; margin-top: 28px; border-bottom: 2px solid #E5E7EB; padding-bottom: 6px; }}
-table {{ width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }}
-th, td {{ border: 1px solid #D1D5DB; padding: 6px 8px; text-align: left; }}
-th {{ background: #F3F4F6; font-weight: 600; }}
-.nota {{ font-size: 12px; color: #6B7280; margin-top: 6px; }}
-@media print {{ section {{ page-break-inside: avoid; }} }}
+  :root {{
+    --bg: #F4F6F9;
+    --surface: #FFFFFF;
+    --ink: #171A1F;
+    --muted: #5A6472;
+    --border: #DCE1E8;
+    --accent: #1D4ED8;
+    --head-bg: #1F252E;
+    --head-ink: #F0F2F5;
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{
+    margin: 0;
+    padding: 32px 24px;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+  }}
+  .container {{ max-width: 1280px; margin: 0 auto; }}
+  .banner {{
+    background: linear-gradient(135deg, #171A1F 0%, #242B35 100%);
+    color: var(--head-ink);
+    border-radius: 14px;
+    padding: 24px 28px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+  }}
+  .banner h1 {{ margin: 0 0 6px 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }}
+  .banner p {{ margin: 0; color: #C4CBD4; font-size: 14px; }}
+  .banner-meta {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }}
+  .meta-chip {{
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    color: #E5E7EB;
+    font-variant-numeric: tabular-nums;
+  }}
+  .btn-print {{
+    background: #8AB4F8;
+    color: #171A1F;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }}
+  .btn-print:hover {{ background: #A6C7FF; }}
+  .card {{
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+  }}
+  .card-head {{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 2px solid #EEF1F5;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }}
+  .card-head h2 {{ margin: 0; font-size: 18px; color: var(--ink); }}
+  .count {{
+    background: #EEF2FF;
+    color: #1E40AF;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }}
+  .table-wrap {{ overflow-x: auto; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+  th, td {{ padding: 9px 10px; border-bottom: 1px solid #E5E7EB; text-align: left; vertical-align: top; }}
+  th {{
+    background: #F8FAFC;
+    color: #374151;
+    font-weight: 600;
+    border-bottom: 2px solid #D1D5DB;
+    white-space: nowrap;
+  }}
+  tbody tr:nth-child(even) {{ background: #FAFBFD; }}
+  tbody tr:hover {{ background: #F1F5F9; }}
+  td.num {{ text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; white-space: nowrap; }}
+  td.muted {{ color: #9CA3AF; }}
+  .pill {{ display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }}
+  .pill-ok {{ background: #DCFCE7; color: #166534; }}
+  .pill-warn {{ background: #FEF3C7; color: #92400E; }}
+  .empty {{ padding: 18px; text-align: center; color: var(--muted); background: #F8FAFC; border-radius: 8px; font-size: 14px; }}
+  .nota {{ font-size: 12px; color: var(--muted); margin: 10px 0 0 0; }}
+  footer {{ text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }}
+  @media print {{
+    body {{ background: #FFFFFF; padding: 0; }}
+    .banner {{ box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
+    .btn-print {{ display: none; }}
+    .card {{ box-shadow: none; break-inside: avoid-page; border-color: #CBD5E1; }}
+  }}
 </style>
 </head>
 <body>
-<h1>Informe Fiscal y Documental BinanceX — {html.escape(titulo_anio)}</h1>
-<p class="sub">Generado el {ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")} (Europe/Madrid) · Método FIFO estricto AEAT</p>
-{''.join(secciones)}
+  <div class="container">
+    <header class="banner">
+      <div>
+        <h1>{html.escape(titulo_doc)}</h1>
+        <p>{html.escape(subtitulo)} · Generado el {fecha_gen} (Europe/Madrid)</p>
+      </div>
+      <div class="banner-meta">
+        <span class="meta-chip">{len(tablas_render)} informe(s) · {total_registros} registros</span>
+        <button type="button" class="btn-print" onclick="window.print()">Imprimir / Guardar PDF</button>
+      </div>
+    </header>
+    {"".join(secciones)}
+    <footer>BinanceX · Bóveda Documental y Motor Fiscal FIFO AEAT · Hora oficial Europe/Madrid</footer>
+  </div>
 </body>
 </html>"""
+
+
+def generar_html_individual(
+    db: Session,
+    informe_id: str,
+    anio: int | None = None,
+) -> tuple[str, str]:
+    """Genera un informe HTML individual limpio y listo para imprimir."""
+    clave, cabeceras, filas = obtener_tabla_informe_individual(db, informe_id=informe_id, anio=anio)
+    titulo_anio = f"Ejercicio {anio}" if anio else "Histórico Completo"
+    nombre_legible = clave.replace("_", " ")
+    doc = _renderizar_documento_html(
+        titulo_doc=f"BinanceX — {nombre_legible}",
+        subtitulo=f"Informe AEAT Individual · {titulo_anio} · Método FIFO estricto",
+        tablas_render=[(clave, cabeceras, filas)],
+        limite_filas=2000,
+    )
+    return clave, doc
+
+
+def generar_html_imprimible(db: Session, anio: int | None = None) -> str:
+    """Genera un informe HTML limpio y autocontenido optimizado para imprimir a PDF."""
+    tablas = construir_tablas_informes(db, anio=anio)
+    titulo_anio = f"Ejercicio {anio}" if anio else "Histórico Completo"
+    return _renderizar_documento_html(
+        titulo_doc=f"Informe Fiscal y Documental BinanceX — {titulo_anio}",
+        subtitulo="Paquete completo de 10 informes AEAT · Método FIFO estricto",
+        tablas_render=[(nombre, cab, filas) for nombre, (cab, filas) in tablas.items()],
+        limite_filas=500,
+    )
 
 
 def exportar_paquete_completo_en_disco(

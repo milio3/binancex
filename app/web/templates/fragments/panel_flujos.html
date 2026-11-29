@@ -4,7 +4,7 @@
     <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Total Entradas</span>
-        <span class="px-3 py-0.5 rounded-full text-[15px] font-medium bg-[#7DD9A5]/12 text-[#7DD9A5] ring-1 ring-inset ring-[#7DD9A5]/25 tabular-nums">
+        <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5] tabular-nums">
           {{ kpis.total_entradas }} ops
         </span>
       </div>
@@ -19,7 +19,7 @@
     <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Total Salidas</span>
-        <span class="px-3 py-0.5 rounded-full text-[15px] font-medium bg-[#FF9292]/12 text-[#FF9292] ring-1 ring-inset ring-[#FF9292]/25 tabular-nums">
+        <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#FF9292]/10 text-[#FF9292] tabular-nums">
           {{ kpis.total_salidas }} ops
         </span>
       </div>
@@ -34,7 +34,7 @@
     <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Flujo Neto (Entradas - Salidas)</span>
-        <span class="px-3 py-0.5 rounded-full text-[15px] font-medium bg-[#8AB4F8]/12 text-[#8AB4F8] ring-1 ring-inset ring-[#8AB4F8]/25 tabular-nums">
+        <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#8AB4F8]/10 text-[#8AB4F8] tabular-nums">
           {{ kpis.total_todas }} total
         </span>
       </div>
@@ -49,7 +49,7 @@
     <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Comisiones de Red y Fiat</span>
-        <span class="px-3 py-0.5 rounded-full text-[15px] font-medium bg-[#F2CC7D]/12 text-[#F2CC7D] ring-1 ring-inset ring-[#F2CC7D]/25">
+        <span class="px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
           Fees
         </span>
       </div>
@@ -87,7 +87,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <a
           href="/api/v1/flujos/exportar/csv?{{ qs_export }}"
-          class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] active:scale-[0.98] border border-white/15 text-[15px] font-medium text-[#F0F2F5] transition-all"
+          class="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all"
         >
           <svg class="w-5 h-5 text-[#7DD9A5]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -97,7 +97,7 @@
 
         <a
           href="/api/v1/flujos/exportar/xlsx?{{ qs_export }}"
-          class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold transition-all"
+          class="inline-flex items-center gap-2 h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm transition-all"
         >
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -112,7 +112,7 @@
           hx-include="#filtros-flujos"
           hx-target="#panel-flujos"
           hx-swap="outerHTML"
-          class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] active:scale-[0.98] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+          class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
         >
           Anterior
         </button>
@@ -124,7 +124,7 @@
           hx-include="#filtros-flujos"
           hx-target="#panel-flujos"
           hx-swap="outerHTML"
-          class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] active:scale-[0.98] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+          class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
         >
           Siguiente
         </button>

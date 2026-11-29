@@ -10,7 +10,7 @@
         hx-get="/api/v1/auditoria/cuadres-tabla?pagina={{ pagina - 1 }}&tamano={{ tamano }}&estado={{ estado }}&moneda={{ moneda }}"
         hx-target="#contenedor-cuadres-tabla"
         hx-swap="outerHTML"
-        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
       >
         Anterior
       </button>
@@ -21,7 +21,7 @@
         hx-get="/api/v1/auditoria/cuadres-tabla?pagina={{ pagina + 1 }}&tamano={{ tamano }}&estado={{ estado }}&moneda={{ moneda }}"
         hx-target="#contenedor-cuadres-tabla"
         hx-swap="outerHTML"
-        class="h-11 px-4 rounded-lg bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] text-[#F0F2F5] cursor-pointer"
+        class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#F0F2F5] shadow-sm transition-all cursor-pointer"
       >
         Siguiente
       </button>

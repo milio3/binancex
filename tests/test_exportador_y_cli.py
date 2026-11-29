@@ -12,9 +12,11 @@ from app.cli import cli
 from app.models.transacciones import TransaccionUnificada
 from app.services.exportador_informes import (
     exportar_paquete_completo_en_disco,
+    generar_csv_individual_bytes,
     generar_csv_zip_bytes,
     generar_excel_bytes,
     generar_html_imprimible,
+    generar_html_individual,
 )
 from app.services.motor_fiscal_fifo import recalcular_fiscal_fifo
 
@@ -70,6 +72,14 @@ def test_generar_10_informes_xlsx_csv_html(db_session, entorno_aislado: dict[str
     html_str = generar_html_imprimible(db_session, anio=2025)
     assert "Informe Fiscal y Documental BinanceX" in html_str
     assert "02 Ganancias Capital FIFO" in html_str
+
+    clave_ind, csv_ind = generar_csv_individual_bytes(db_session, "02", anio=2025)
+    assert clave_ind == "02_Ganancias_Capital_FIFO"
+    assert "Ganancia / Pérdida (EUR)" in csv_ind.decode("utf-8-sig")
+
+    clave_html, html_ind = generar_html_individual(db_session, "02", anio=2025)
+    assert clave_html == "02_Ganancias_Capital_FIFO"
+    assert "Imprimir / Guardar PDF" in html_ind
 
     tmp_path = entorno_aislado["tmp_path"]
     rutas = exportar_paquete_completo_en_disco(db_session, destino=tmp_path / "out", anio=2025)

@@ -309,6 +309,7 @@ def subir_extractos_csv(
                     "warning",
                 ),
                 status_code=200,
+                headers={"HX-Trigger": "bovedaActualizada"},
             )
         return HTMLResponse(
             _render_banner_html(
@@ -320,6 +321,7 @@ def subir_extractos_csv(
                 "success",
             ),
             status_code=200,
+            headers={"HX-Trigger": "bovedaActualizada"},
         )
 
     return JSONResponse({"resultado": acumulado, "errores": errores})
@@ -341,7 +343,9 @@ def iniciar_sincronizacion_api(
     if not cfg.BINANCE_API_KEY or not cfg.BINANCE_API_SECRET:
         msg = "Configura BINANCE_API_KEY y BINANCE_API_SECRET en tu fichero .env antes de sincronizar por API."
         if "HX-Request" in request.headers:
-            return HTMLResponse(_render_banner_html("Credenciales API no configuradas", msg, "warning"))
+            return HTMLResponse(
+                f'<div id="estado-sync-panel">{_render_banner_html("Credenciales API no configuradas", msg, "warning")}</div>'
+            )
         return JSONResponse({"ok": False, "detail": msg}, status_code=400)
 
     def _resolver_check(valor: bool | None) -> bool:

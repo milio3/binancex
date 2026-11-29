@@ -11,9 +11,11 @@ from app.core.logging_config import obtener_logger
 from app.schemas.fiscal import ResumenFiscalAnual
 from app.services.cotizador_eur import sincronizar_cierres_mensuales_eur
 from app.services.exportador_informes import (
+    generar_csv_individual_bytes,
     generar_csv_zip_bytes,
     generar_excel_bytes,
     generar_html_imprimible,
+    generar_html_individual,
 )
 from app.services.motor_fiscal_fifo import (
     obtener_balance_mensual,
@@ -80,6 +82,64 @@ def fragmento_panel_balance(
     )
 
 
+@router.get("/balance-analitica", response_class=HTMLResponse)
+def fragmento_panel_balance_analitica(
+    request: Request,
+    anio: str | None = Query(default=None),
+    divisa: str = Query(default="EUR"),
+    moneda: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Devuelve el fragmento HTMX unificado con Balance Mensual + Informe Visual."""
+    anio_int = parsear_anio_opcional(anio)
+    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
+    mon_sel = (moneda or "").strip().upper()
+    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
+    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=mon_sel)
+    return templates.TemplateResponse(
+        request=request,
+        name="fragments/panel_balance_analitica.html",
+        context={
+            "balance": balance,
+            "analitica": analitica,
+            "anio_seleccionado": anio_int,
+            "divisa_seleccionada": div,
+            "moneda_seleccionada": mon_sel,
+        },
+    )
+
+
+@router.get("/descargar/individual/{informe_id}/{formato}")
+def descargar_informe_individual(
+    informe_id: str,
+    formato: str,
+    anio: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Descarga un único informe AEAT ('01'..'10') en HTML bonito o CSV UTF-8."""
+    anio_int = parsear_anio_opcional(anio)
+    sufijo = str(anio_int) if anio_int else "completo"
+    fmt = formato.lower().strip()
+    try:
+        if fmt == "csv":
+            clave, contenido = generar_csv_individual_bytes(db, informe_id=informe_id, anio=anio_int)
+            return Response(
+                content=contenido,
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="binancex_{clave}_{sufijo}.csv"'},
+            )
+        if fmt == "html":
+            clave, html_str = generar_html_individual(db, informe_id=informe_id, anio=anio_int)
+            return HTMLResponse(
+                content=html_str,
+                headers={"Content-Disposition": f'inline; filename="binancex_{clave}_{sufijo}.html"'},
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    raise HTTPException(status_code=400, detail="Formato no válido. Usa csv o html.")
+
+
 @router.post("/actualizar-cierres", response_class=HTMLResponse)
 def actualizar_cierres_mensuales(
     request: Request,
@@ -102,6 +162,64 @@ def actualizar_cierres_mensuales(
             "divisa_seleccionada": div,
         },
     )
+
+
+@router.get("/balance-analitica", response_class=HTMLResponse)
+def fragmento_panel_balance_analitica(
+    request: Request,
+    anio: str | None = Query(default=None),
+    divisa: str = Query(default="EUR"),
+    moneda: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    """Devuelve el fragmento HTMX unificado con Balance Mensual + Informe Visual."""
+    anio_int = parsear_anio_opcional(anio)
+    div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
+    mon_sel = (moneda or "").strip().upper()
+    balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
+    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=mon_sel)
+    return templates.TemplateResponse(
+        request=request,
+        name="fragments/panel_balance_analitica.html",
+        context={
+            "balance": balance,
+            "analitica": analitica,
+            "anio_seleccionado": anio_int,
+            "divisa_seleccionada": div,
+            "moneda_seleccionada": mon_sel,
+        },
+    )
+
+
+@router.get("/descargar/individual/{informe_id}/{formato}")
+def descargar_informe_individual(
+    informe_id: str,
+    formato: str,
+    anio: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Descarga un único informe AEAT ('01'..'10') en HTML bonito o CSV UTF-8."""
+    anio_int = parsear_anio_opcional(anio)
+    sufijo = str(anio_int) if anio_int else "completo"
+    fmt = formato.lower().strip()
+    try:
+        if fmt == "csv":
+            clave, contenido = generar_csv_individual_bytes(db, informe_id=informe_id, anio=anio_int)
+            return Response(
+                content=contenido,
+                media_type="text/csv; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="binancex_{clave}_{sufijo}.csv"'},
+            )
+        if fmt == "html":
+            clave, html_str = generar_html_individual(db, informe_id=informe_id, anio=anio_int)
+            return HTMLResponse(
+                content=html_str,
+                headers={"Content-Disposition": f'inline; filename="binancex_{clave}_{sufijo}.html"'},
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    raise HTTPException(status_code=400, detail="Formato no válido. Usa csv o html.")
 
 
 @router.get("/descargar/{formato}")

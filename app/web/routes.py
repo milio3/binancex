@@ -59,11 +59,9 @@ def vista_dashboard(
         )
         or 0
     )
-    ultimas_tx = db.scalars(
-        select(TransaccionUnificada)
-        .order_by(TransaccionUnificada.fecha_utc.desc(), TransaccionUnificada.id.desc())
-        .limit(6)
-    ).all()
+    contexto_sync = construir_contexto_estado_sync(db)
+    contexto_recalculo = construir_contexto_estado_recalculo()
+    contexto_boveda = construir_contexto_boveda(db, pagina=1, tamano=5)
     return templates.TemplateResponse(
         request=request,
         name="pages/dashboard.html",
@@ -75,7 +73,11 @@ def vista_dashboard(
             "resumen": resumen,
             "total_archivos_boveda": total_archivos,
             "descuadres": descuadres,
-            "ultimas_tx": ultimas_tx,
+            "api_configurada": bool(cfg.BINANCE_API_KEY and cfg.BINANCE_API_SECRET),
+            "fecha_inicio_defecto": cfg.FECHA_INICIO_HISTORIAL,
+            **contexto_sync,
+            **contexto_recalculo,
+            **contexto_boveda,
         },
     )
 
@@ -185,24 +187,10 @@ def vista_graficas(
     request: Request,
     anio: str | None = Query(default=None),
     moneda: str | None = Query(default=None),
+    divisa: str = Query(default="EUR"),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
-    cfg = obtener_configuracion()
-    anio_int = parsear_anio_opcional(anio)
-    anios = _anios_disponibles(db)
-    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=moneda)
-    return templates.TemplateResponse(
-        request=request,
-        name="pages/graficas.html",
-        context={
-            "pagina_activa": "graficas",
-            "version": cfg.VERSION,
-            "anios": anios,
-            "anio_seleccionado": anio_int,
-            "moneda_seleccionada": (moneda or "").strip().upper(),
-            "analitica": analitica,
-        },
-    )
+    return vista_balance_mensual(request=request, anio=anio, divisa=divisa, moneda=moneda, db=db)
 
 
 @router.get("/balance", response_class=HTMLResponse)
@@ -210,13 +198,16 @@ def vista_balance_mensual(
     request: Request,
     anio: str | None = Query(default=None),
     divisa: str = Query(default="EUR"),
+    moneda: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> HTMLResponse:
     cfg = obtener_configuracion()
     anio_int = parsear_anio_opcional(anio)
     anios = _anios_disponibles(db)
     div = "USD" if (divisa or "").strip().upper() == "USD" else "EUR"
+    mon_sel = (moneda or "").strip().upper()
     balance = obtener_balance_mensual(db, anio=anio_int, divisa=div)
+    analitica = obtener_datos_analiticos(db, anio=anio_int, moneda=mon_sel)
     return templates.TemplateResponse(
         request=request,
         name="pages/balance.html",
@@ -226,7 +217,9 @@ def vista_balance_mensual(
             "anios": anios,
             "anio_seleccionado": anio_int,
             "divisa_seleccionada": div,
+            "moneda_seleccionada": mon_sel,
             "balance": balance,
+            "analitica": analitica,
         },
     )
 

@@ -8,7 +8,7 @@
       Los saldos finales desde tu último movimiento están <strong>anclados al saldo real actual de Binance</strong> (sin activos fantasma).
       Quedan <strong>{{ balance.monedas_descuadre_ancladas }}</strong> monedas con historial incompleto en API cuyos meses intermedios se estiman hasta que importes el Extracto Anual CSV.
     </p>
-    <a href="/ingesta" class="text-[15px] font-semibold text-[#8AB4F8] hover:underline shrink-0">Subir CSV en Extracción →</a>
+    <a href="/" class="inline-flex items-center h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all shrink-0">Subir CSV en Panel Fiscal</a>
   </div>
   {% endif %}
 
@@ -151,7 +151,7 @@
           Suma de todos tus activos al precio de cierre de cada mes, entradas, salidas y variación respecto al mes anterior.
         </p>
       </div>
-      <span class="px-3 py-1 rounded-md bg-[#232A34] text-[#9FB3C8] text-[15px] font-medium tabular-nums">
+      <span class="px-2.5 py-0.5 rounded-md bg-white/5 text-[#ADB6C2] text-[15px] font-medium tabular-nums">
         {{ balance.detalle_mensual | length }} meses
       </span>
     </div>
@@ -188,7 +188,7 @@
             <td class="py-2.5 px-4 text-right whitespace-nowrap">
               <a
                 href="/transacciones?anio={{ m.anio }}"
-                class="inline-flex items-center px-3 py-1 rounded-md bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] font-medium text-[#8AB4F8]"
+                class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
               >
                 Ver año
               </a>

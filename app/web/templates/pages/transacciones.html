@@ -6,12 +6,12 @@
   <div>
     <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">Libro Maestro de Transacciones</h1>
     <p class="text-base text-[#C4CBD4]">
-      Operaciones consolidadas API + CSV. En retiros cripto puedes alternar entre traspaso propio o pago gravable.
+      Operaciones consolidadas API + CSV ordenadas cronológicamente y coloreadas por naturaleza fiscal.
     </p>
   </div>
 </section>
 
-<!-- Barra de filtros HTMX (con tamaño de página para caber sin scroll) -->
+<!-- Barra de filtros HTMX (25 filas por defecto para aprovechar la pantalla) -->
 <section class="bg-[#20252C] border border-white/10 rounded-xl p-4">
   <form
     id="filtros-tx"
@@ -76,9 +76,10 @@
     <div class="space-y-1.5">
       <label for="filtro-tamano" class="block text-[15px] font-medium text-[#C4CBD4]">Filas / pág.</label>
       <select id="filtro-tamano" name="tamano" class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] tabular-nums">
-        <option value="10" selected>10 filas</option>
-        <option value="25">25 filas</option>
+        <option value="25" selected>25 filas</option>
         <option value="50">50 filas</option>
+        <option value="100">100 filas</option>
+        <option value="200">200 filas</option>
       </select>
     </div>
   </form>
@@ -86,7 +87,7 @@
 
 <div
   id="contenedor-tabla-tx"
-  hx-get="/api/v1/transacciones/tabla?tamano=10{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}{% if moneda_seleccionada %}&moneda={{ moneda_seleccionada }}{% endif %}"
+  hx-get="/api/v1/transacciones/tabla?tamano=25{% if anio_seleccionado %}&anio={{ anio_seleccionado }}{% endif %}{% if moneda_seleccionada %}&moneda={{ moneda_seleccionada }}{% endif %}"
   hx-trigger="load"
   class="bg-[#20252C] border border-white/10 rounded-xl p-5"
 >

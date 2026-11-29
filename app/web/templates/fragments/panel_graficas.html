@@ -105,7 +105,7 @@
           Resumen acumulado de depósitos SEPA, compras directas de criptomonedas con Fiat y ventas a EUR.
         </p>
       </div>
-      <span class="px-3 py-1 rounded-full bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 text-[15px] font-medium tabular-nums">
+      <span class="px-2.5 py-0.5 rounded-md bg-[#8AB4F8]/10 text-[#8AB4F8] text-[15px] font-medium tabular-nums">
         {{ fiat.total_movimientos }} movimientos Fiat
       </span>
     </div>
@@ -192,14 +192,14 @@
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-3 text-[15px]">
-        <span class="px-3 py-1 rounded-full bg-[#7DD9A5]/15 text-[#7DD9A5] border border-[#7DD9A5]/30 tabular-nums">
+        <span class="px-2.5 py-0.5 rounded-md bg-[#7DD9A5]/10 text-[#7DD9A5] tabular-nums">
           {{ rbal.activos_con_saldo_api }} con saldo real
         </span>
-        <span class="px-3 py-1 rounded-full bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/30 tabular-nums font-mono">
+        <span class="px-2.5 py-0.5 rounded-md bg-[#8AB4F8]/10 text-[#8AB4F8] tabular-nums font-mono">
           Coste FIFO vivo: {{ rbal.coste_vivo_total_eur }} €
         </span>
         {% if rbal.activos_descuadre > 0 %}
-        <a href="/auditoria" class="px-3 py-1 rounded-full bg-[#F2CC7D]/15 text-[#F2CC7D] border border-[#F2CC7D]/30 hover:bg-[#F2CC7D]/25 tabular-nums">
+        <a href="/auditoria" class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-[#F2CC7D]/40 text-[#F2CC7D] font-medium shadow-sm transition-all tabular-nums">
           {{ rbal.activos_descuadre }} descuadres (ver causas)
         </a>
         {% endif %}
@@ -273,7 +273,7 @@
           Resumen anual de unidades que entran y salen por cada moneda. Haz clic en <strong>Ver detalle</strong> para abrir el listado exacto de ese año y moneda.
         </p>
       </div>
-      <span class="px-3 py-1 rounded-md bg-[#232A34] text-[#9FB3C8] text-[15px] font-medium tabular-nums">
+      <span class="px-2.5 py-0.5 rounded-md bg-white/5 text-[#ADB6C2] text-[15px] font-medium tabular-nums">
         {{ analitica.resumen_anual_monedas | length }} registros año/moneda
       </span>
     </div>
@@ -310,7 +310,7 @@
             <td class="py-2.5 px-4 text-right whitespace-nowrap">
               <a
                 href="/transacciones?anio={{ r.anio }}&moneda={{ r.moneda }}"
-                class="inline-flex items-center px-3 py-1 rounded-md bg-[#282F38] hover:bg-[#303844] border border-white/10 text-[15px] font-medium text-[#8AB4F8]"
+                class="inline-flex items-center h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all"
               >
                 Ver detalle
               </a>
