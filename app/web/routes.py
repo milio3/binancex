@@ -258,7 +258,11 @@ def vista_informes(
 
 
 @router.get("/auditoria", response_class=HTMLResponse)
-def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+def vista_auditoria(
+    request: Request,
+    tab: str = Query(default="cuadres"),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
     cfg = obtener_configuracion()
     lotes_todos = db.scalars(select(LoteFifo).where(LoteFifo.cantidad_disponible > 0)).all()
     estado_sqlite = verificar_integridad_sqlite(db)
@@ -267,9 +271,10 @@ def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResp
         ((l.cantidad_disponible * l.coste_unitario_eur) for l in lotes_todos),
         Decimal("0"),
     ).quantize(Decimal("0.01"))
-    ctx_cuadres = consultar_cuadres_paginados(db, pagina=1, tamano=10)
-    ctx_lotes = consultar_lotes_paginados(db, pagina=1, tamano=10)
-    ctx_huecos = consultar_huecos_paginados(db, pagina=1, tamano=10)
+    tab_ok = tab if tab in {"cuadres", "lotes", "huecos"} else "cuadres"
+    ctx_cuadres = consultar_cuadres_paginados(db, pagina=1, tamano=9)
+    ctx_lotes = consultar_lotes_paginados(db, pagina=1, tamano=9)
+    ctx_huecos = consultar_huecos_paginados(db, pagina=1, tamano=9)
     diagnostico_global = obtener_diagnostico_global_cuadres(db)
     return templates.TemplateResponse(
         request=request,
@@ -277,6 +282,7 @@ def vista_auditoria(request: Request, db: Session = Depends(get_db)) -> HTMLResp
         context={
             "pagina_activa": "auditoria",
             "version": cfg.VERSION,
+            "tab_inicial": tab_ok,
             "total_lotes_vivos": len(lotes_todos),
             "coste_total_vivo": coste_total_vivo,
             "estado_sqlite": estado_sqlite,

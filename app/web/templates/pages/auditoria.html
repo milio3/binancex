@@ -81,7 +81,7 @@
 {% endif %}
 
 <!-- Pestañas con paginación HTMX para mantener la vista en una sola pantalla -->
-<section x-data="{ tab: 'cuadres' }" class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
+<section x-data="{ tab: '{{ tab_inicial | default("cuadres") }}' }" class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-3">
     <div class="flex items-center gap-2.5">
       <button
@@ -183,7 +183,10 @@
     {% endwith %}
   </div>
 
-  <div x-show="tab === 'huecos'" x-cloak>
+  <div x-show="tab === 'huecos'" x-cloak class="space-y-3">
+    <p class="text-[15px] text-[#ADB6C2] rounded-lg bg-[#1A1D23] border border-white/10 px-4 py-2.5">
+      Los huecos FIFO aparecen cuando se convierte o vende una fracción sin lote previo en Spot (normalmente intereses de Simple Earn o restos mínimos de polvo). Pulsa <strong class="text-[#F0F2F5]">Ver en Libro</strong> para revisar la operación exacta.
+    </p>
     {% with huecos=ctx_huecos.huecos, total=ctx_huecos.total, pagina=ctx_huecos.pagina, tamano=ctx_huecos.tamano, total_paginas=ctx_huecos.total_paginas, moneda=ctx_huecos.moneda %}
       {% include "fragments/tabla_huecos.html" %}
     {% endwith %}

@@ -1,9 +1,7 @@
-<div id="panel-balance-analitica" class="space-y-6">
-  <!-- Pestaña 1: Evolución Mensual y Anual -->
-  <div x-show="seccion === 'mensual'">
-    {% include "fragments/panel_balance.html" %}
-  </div>
+<div id="panel-balance-analitica" class="space-y-4">
+  <!-- Pestañas 1 y 2: Evolución Mensual (Gráficas) y Detalle Mes a Mes / Anual -->
+  {% include "fragments/panel_balance.html" %}
 
-  <!-- Pestañas 2, 3 y 4: Analítica Fiscal, Activos y Fiat -->
+  <!-- Pestañas 3..7: Resultados FIFO, Tipos y Top Activos, Saldos Actuales, Resumen por Año, Movimientos Fiat -->
   {% include "fragments/panel_graficas.html" %}
 </div>

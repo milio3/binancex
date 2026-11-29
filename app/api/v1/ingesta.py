@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.config import ahora_madrid, obtener_configuracion
+from app.core.config import ahora_madrid, guardar_credenciales_api_env, obtener_configuracion
 from app.core.database import SessionLocal, get_db
 from app.core.logging_config import obtener_logger
 from app.models.boveda import ArchivoBoveda, EstadoSincronizacion
@@ -327,6 +327,47 @@ def subir_extractos_csv(
         )
 
     return JSONResponse({"resultado": acumulado, "errores": errores})
+
+
+@router.post("/config/api-keys")
+def guardar_claves_api_web(
+    request: Request,
+    api_key: str = Form(default=""),
+    api_secret: str = Form(default=""),
+    db: Session = Depends(get_db),
+):
+    """Guarda las credenciales Read-Only de Binance en .env y actualiza el panel API."""
+    clave = api_key.strip()
+    secreto = api_secret.strip()
+    if not clave or not secreto:
+        msg = "Introduce tanto la API Key como el API Secret antes de guardar."
+        if "HX-Request" in request.headers:
+            ctx = construir_contexto_estado_sync(db)
+            ctx["estado"] = dict(ctx["estado"])
+            ctx["estado"]["error"] = msg
+            return templates.TemplateResponse(
+                request=request,
+                name="fragments/estado_sincronizacion.html",
+                context=ctx,
+            )
+        return JSONResponse({"ok": False, "detail": msg}, status_code=400)
+
+    guardar_credenciales_api_env(clave, secreto)
+    with _lock_sync:
+        _estado_sync["error"] = None
+        _estado_sync["ultimo_mensaje"] = "Claves API guardadas en .env (listo para sincronizar)."
+        _estado_sync["actualizado_en"] = ahora_madrid().strftime("%d/%m/%Y %H:%M:%S")
+
+    logger.info("[CONFIG] Credenciales Read-Only de Binance actualizadas en .env desde la web.")
+    if "HX-Request" in request.headers:
+        ctx = construir_contexto_estado_sync(db)
+        return templates.TemplateResponse(
+            request=request,
+            name="fragments/estado_sincronizacion.html",
+            context=ctx,
+            headers={"HX-Trigger": "apikeys-actualizadas"},
+        )
+    return JSONResponse({"ok": True, "api_configurada": True})
 
 
 @router.post("/ingesta/sincronizar")

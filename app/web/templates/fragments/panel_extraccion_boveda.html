@@ -1,22 +1,40 @@
 <!-- Flujo en 3 pasos alineados (API -> CSV -> Recálculo FIFO) + Bóveda SHA-256 a ancho completo -->
 <div class="space-y-5">
   <section class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-    <!-- Paso 1: Sincronización API Read-Only -->
-    <article class="bg-[#20252C] border border-[#8AB4F8]/25 rounded-xl p-5 flex flex-col justify-between gap-4 min-w-0">
+    <!-- Paso 1: Sincronización API Read-Only + Configuración claves web -->
+    <article
+      x-data="{ modalApi: false, apiLista: {{ 'true' if api_configurada else 'false' }} }"
+      x-on:apikeys-actualizadas.window="apiLista = true; modalApi = false"
+      class="bg-[#20252C] border border-[#8AB4F8]/25 rounded-xl p-5 flex flex-col justify-between gap-4 min-w-0"
+    >
       <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <h2 class="text-lg font-semibold text-[#F0F2F5] truncate">
             1. Extracción Automática vía API Read-Only
           </h2>
-          {% if api_configurada %}
-          <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]">
-            <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Lista
-          </span>
-          {% else %}
-          <span class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
-            <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Sin claves
-          </span>
-          {% endif %}
+          <div class="flex items-center gap-2 shrink-0">
+            <span
+              x-show="apiLista"
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#7DD9A5]/10 text-[#7DD9A5]"
+            >
+              <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Lista
+            </span>
+            <span
+              x-show="!apiLista"
+              x-cloak
+              class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]"
+            >
+              <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Sin claves
+            </span>
+            <button
+              type="button"
+              @click="modalApi = true"
+              title="Configurar API Key y Secret en .env"
+              class="h-8 px-2.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#8AB4F8] shadow-sm transition-all cursor-pointer"
+            >
+              Claves API
+            </button>
+          </div>
         </div>
         <p class="text-[15px] text-[#C4CBD4]">
           Extrae automáticamente Spot, Simple Earn, Fiat y traspasos.
@@ -24,6 +42,88 @@
       </div>
 
       {% include "fragments/estado_sincronizacion.html" %}
+
+      <!-- Modal limpio para añadir / actualizar credenciales Read-Only en .env -->
+      <div
+        x-show="modalApi"
+        x-cloak
+        @keydown.escape.window="modalApi = false"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="titulo-modal-api"
+      >
+        <div
+          @click.outside="modalApi = false"
+          class="w-full max-w-lg bg-[#20252C] border border-white/15 rounded-xl p-6 space-y-4 shadow-2xl"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <h3 id="titulo-modal-api" class="text-xl font-semibold text-[#F0F2F5]">
+              Credenciales API Read-Only de Binance
+            </h3>
+            <button
+              type="button"
+              @click="modalApi = false"
+              class="h-9 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] text-[#C4CBD4] cursor-pointer"
+            >
+              Cerrar
+            </button>
+          </div>
+
+          <p class="text-[15px] text-[#C4CBD4]">
+            Usa exclusivamente una clave de <strong class="text-[#F0F2F5]">solo lectura (Read-Only)</strong> sin permisos de retiro ni trading. Se guardará localmente en <code class="text-[#8AB4F8]">.env</code>.
+          </p>
+
+          <form
+            hx-post="/api/v1/config/api-keys"
+            hx-target="#estado-sync-panel"
+            hx-swap="outerHTML"
+            class="space-y-4"
+          >
+            <div class="space-y-1.5">
+              <label for="input_api_key" class="block text-[15px] font-semibold text-[#F0F2F5]">BINANCE_API_KEY</label>
+              <input
+                id="input_api_key"
+                name="api_key"
+                type="text"
+                required
+                autocomplete="off"
+                placeholder="Pega tu API Key de solo lectura"
+                class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] font-mono placeholder-[#6D7785]"
+              />
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="input_api_secret" class="block text-[15px] font-semibold text-[#F0F2F5]">BINANCE_API_SECRET</label>
+              <input
+                id="input_api_secret"
+                name="api_secret"
+                type="password"
+                required
+                autocomplete="new-password"
+                placeholder="Pega tu API Secret"
+                class="w-full h-11 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] font-mono placeholder-[#6D7785]"
+              />
+            </div>
+
+            <div class="flex items-center justify-end gap-3 pt-1">
+              <button
+                type="button"
+                @click="modalApi = false"
+                class="h-11 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#F0F2F5] cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="h-11 px-5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F] text-[15px] font-semibold shadow-sm cursor-pointer"
+              >
+                Guardar Claves API
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </article>
 
     <!-- Paso 2: Complementar con CSV de Transacciones de Binance -->
@@ -38,7 +138,16 @@
           </span>
         </div>
         <p class="text-[15px] text-[#C4CBD4]">
-          En Binance: <strong class="text-[#F0F2F5]">Billetera → Historial de transacciones → Generar todos los extractos</strong> (.csv, .zip, .tar.gz).
+          Descárgalo en
+          <a
+            href="https://www.binance.com/es/my/download-center?type=asset-transaction-history"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-[#8AB4F8] hover:underline font-medium inline-flex items-center gap-1"
+          >
+            Centro de Descargas de Binance ↗
+          </a>
+          (.csv, .zip, .tar.gz).
         </p>
       </div>
 

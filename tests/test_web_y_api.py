@@ -253,7 +253,9 @@ def test_maquetacion_ui_boveda_graficas_e_informes(entorno_aislado: dict[str, ob
     assert "1. Extracción Automática vía API Read-Only" in resp_dash.text
     assert "2. Complementar CSV de Transacciones" in resp_dash.text
     assert "3. Recalcular Libro Maestro y FIFO" in resp_dash.text
-    assert "Historial de transacciones → Generar todos los extractos" in resp_dash.text
+    assert "https://www.binance.com/es/my/download-center?type=asset-transaction-history" in resp_dash.text
+    assert "/auditoria?tab=huecos" in resp_dash.text
+    assert "Claves API" in resp_dash.text
     assert "Subir y Archivar CSV en Bóveda" in resp_dash.text
     assert "Progreso y Cursores por Endpoint de Binance" not in resp_dash.text
     assert "Actividad Reciente en el Libro Maestro" not in resp_dash.text
@@ -519,7 +521,15 @@ def test_auditoria_huecos_fifo_paginacion_y_limpieza_ui(entorno_aislado: dict[st
     assert r_bal.status_code == 200
     assert "Actualizar Precios de Cierre" not in r_bal.text
     assert "anclados al saldo real actual de Binance" not in r_bal.text
-    for etiqueta in ["Evolución Mensual", "Resultados FIFO y Gráficas", "Saldos y Activos por Año", "Movimientos Fiat (EUR)"]:
+    for etiqueta in [
+        "Evolución Mensual",
+        "Mes a Mes",
+        "Resultados FIFO",
+        "Tipos y Top Activos",
+        "Saldos Actuales",
+        "Resumen por Año",
+        "Movimientos Fiat (EUR)",
+    ]:
         assert etiqueta in r_bal.text
 
     r_bal_pag = client.get("/api/v1/informes/balance-analitica?pag_meses=1&pag_activos=1&pag_anual=1&pag_fiat=1")
@@ -661,3 +671,100 @@ def test_formato_decimal_sin_notacion_cientifica_en_vistas(entorno_aislado: dict
     assert "0.00000032" in client.get("/api/v1/auditoria/cuadres-tabla").text
     assert "0.00000032" in client.get("/api/v1/auditoria/lotes-tabla").text
     assert "0.00000032" in client.get("/api/v1/auditoria/huecos-tabla").text
+
+
+def test_claves_api_web_tab_huecos_y_balance_earn_y_trading(
+    entorno_aislado: dict[str, object],
+    tmp_path: object,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verifica guardado de API Keys en .env desde web, /auditoria?tab=huecos y balance con Earn + trading."""
+    from pathlib import Path
+    from decimal import Decimal
+    from app.api.v1 import ingesta as modulo_ingesta
+    from app.core import config as modulo_config
+    from app.models.fiscal import CotizacionHistoricaEur
+    from app.services.motor_fiscal_fifo import obtener_balance_mensual
+
+    client = entorno_aislado["client"]
+    SessionLocal = entorno_aislado["session_factory"]
+
+    # 1. Guardar claves API desde la web contra un .env temporal aislado
+    env_tmp = Path(str(tmp_path)) / ".env"
+    env_tmp.write_text("PUERTO_APP=8050\n", encoding="utf-8")
+
+    def _guardar_en_tmp(api_key: str, api_secret: str) -> modulo_config.Configuracion:
+        return modulo_config.guardar_credenciales_api_env(api_key, api_secret, ruta_env=env_tmp)
+
+    monkeypatch.setattr(modulo_ingesta, "guardar_credenciales_api_env", _guardar_en_tmp)
+    with modulo_ingesta._lock_sync:
+        snap_sync = dict(modulo_ingesta._estado_sync)
+    try:
+        resp_keys = client.post(
+            "/api/v1/config/api-keys",
+            data={"api_key": "clave_demo_123", "api_secret": "secreto_ultra_privado"},
+            headers={"HX-Request": "true"},
+        )
+        assert resp_keys.status_code == 200
+        assert "Claves API guardadas en .env" in resp_keys.text
+        assert "secreto_ultra_privado" not in resp_keys.text
+        contenido_env = env_tmp.read_text(encoding="utf-8")
+        assert "BINANCE_API_KEY=clave_demo_123" in contenido_env
+        assert "BINANCE_API_SECRET=secreto_ultra_privado" in contenido_env
+    finally:
+        with modulo_ingesta._lock_sync:
+            modulo_ingesta._estado_sync.clear()
+            modulo_ingesta._estado_sync.update(snap_sync)
+        modulo_config.obtener_configuracion.cache_clear()
+
+    # 2. Enlace directo a ?tab=huecos en Auditoría
+    r_huecos_tab = client.get("/auditoria?tab=huecos")
+    assert r_huecos_tab.status_code == 200
+    assert "tab: 'huecos'" in r_huecos_tab.text
+
+    # 3. Balance mensual conserva activos suscritos a Simple Earn y separa trading interno de flujos reales
+    with SessionLocal() as db:
+        db.add(
+            CotizacionHistoricaEur(
+                moneda="ETH",
+                minuto_utc="2025-02-CIERRE",
+                precio_eur=Decimal("2000"),
+                fuente="BINANCE_1M_CIERRE",
+            )
+        )
+        db.add(
+            CotizacionHistoricaEur(
+                moneda="ETH",
+                minuto_utc="2025-03-CIERRE",
+                precio_eur=Decimal("2000"),
+                fuente="BINANCE_1M_CIERRE",
+            )
+        )
+        db.commit()
+
+    csv_earn = (
+        "User_ID,UTC_Time,Account,Operation,Coin,Change,Remark\n"
+        "1,2025-02-01 10:00:00,Spot,Deposit,ETH,1,\n"
+        "1,2025-02-02 10:00:00,Spot,Simple Earn Flexible Subscription,ETH,-1,\n"
+        "1,2025-02-10 10:00:00,Spot,Transaction Sold,USDT,-500,\n"
+        "1,2025-02-10 10:00:00,Spot,Transaction Buy,USDT,500,\n"
+        "1,2025-03-15 10:00:00,Spot,Simple Earn Flexible Redemption,ETH,1,\n"
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("earn_mes_2025.csv", csv_earn, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+
+    with SessionLocal() as db:
+        bal = obtener_balance_mensual(db, anio=2025, divisa="EUR")
+        por_mes = {m["mes_nombre"]: m for m in bal["detalle_mensual"]}
+        # En febrero aunque ETH pasó a Earn sigue valiendo 2000.00 EUR dentro de Binance
+        assert por_mes["Febrero"]["balance_acumulado"] == Decimal("2000.00")
+        assert por_mes["Marzo"]["balance_acumulado"] == Decimal("2000.00")
+        # Escala independiente: en febrero el valor de cierre (2000) alcanza 100.0%
+        feb_graf = next(d for d in bal["datos_grafica"] if d["etiqueta"].startswith("Feb"))
+        assert feb_graf["alt_balance_pct"] == 100.0

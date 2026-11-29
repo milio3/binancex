@@ -927,6 +927,7 @@ def obtener_balance_mensual(
     tiene_snapshot_api = bool(saldos_api_map)
 
     deltas: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    deltas_int: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
     primera_ym: dict[str, str] = {}
     ultima_ym: dict[str, str] = {}
     total_neto_mon: dict[str, Decimal] = defaultdict(Decimal)
@@ -949,6 +950,8 @@ def obtener_balance_mensual(
             if m_tx and q_tx:
                 m_up = m_tx.upper()
                 deltas[ym_tx][m_up] += q_tx
+                if tx.tipo_evento == "MOVIMIENTO_INTERNO":
+                    deltas_int[ym_tx][m_up] += q_tx
                 total_neto_mon[m_up] += q_tx
                 if m_up not in primera_ym:
                     primera_ym[m_up] = ym_tx
@@ -966,11 +969,19 @@ def obtener_balance_mensual(
         if tiene_snapshot_api and not es_cuadrado:
             monedas_descuadre_ancladas += 1
 
+        # Si hay fondos traspasados a Earn/Strategy que aún no volvieron a Spot en meses intermedios,
+        # suman dentro del patrimonio total de Binance (salvo saldo residual negativo al cierre final).
+        acum_int_fin = sum((deltas_int[ym].get(mon, Decimal("0")) for ym in todos_meses), Decimal("0"))
+        earn_residual_fin = max(Decimal("0"), -acum_int_fin)
+
         fwd: dict[str, Decimal] = {}
         cur_f = Decimal("0")
+        cur_int = Decimal("0")
         for ym in todos_meses:
             cur_f += deltas[ym].get(mon, Decimal("0"))
-            fwd[ym] = cur_f
+            cur_int += deltas_int[ym].get(mon, Decimal("0"))
+            retenido_earn = max(Decimal("0"), -cur_int - earn_residual_fin)
+            fwd[ym] = max(Decimal("0"), cur_f + retenido_earn)
 
         bwd: dict[str, Decimal] = {}
         cur_b = s_api
@@ -1000,6 +1011,7 @@ def obtener_balance_mensual(
         fac = _factor_divisa(ym)
         entradas_eur = Decimal("0")
         salidas_eur = Decimal("0")
+        trading_eur = Decimal("0")
         ops_mes = txs_por_mes.get(ym, [])
 
         for tx in ops_mes:
@@ -1015,23 +1027,24 @@ def obtener_balance_mensual(
                         val_op = tx.cantidad_salida * p_s
             val_op = val_op or Decimal("0")
             val_fee = tx.valor_eur_comision or Decimal("0")
+            pago_fiat_externo = (
+                tx.tipo_evento == "COMPRA"
+                and (tx.moneda_salida or "").upper() in {"EUR", "USD", "GBP", "CHF", "PLN", "TRY"}
+                and tx.categoria_origen.startswith("Pago Fiat ")
+                and "Cash Balance" not in tx.categoria_origen
+            )
 
-            if tx.tipo_evento in tipos_solo_entrada:
+            if tx.tipo_evento in tipos_solo_entrada or pago_fiat_externo:
                 entradas_eur += val_op
                 salidas_eur += val_fee
             elif tx.tipo_evento in tipos_solo_salida:
                 salidas_eur += val_op + val_fee
-            elif tx.tipo_evento in tipos_intercambio:
-                entradas_eur += val_op
-                salidas_eur += val_op + val_fee
-            elif tx.moneda_entrada and not tx.moneda_salida:
-                entradas_eur += val_op
+            elif tx.tipo_evento == "MOVIMIENTO_INTERNO":
                 salidas_eur += val_fee
-            elif tx.moneda_salida and not tx.moneda_entrada:
-                salidas_eur += val_op + val_fee
             else:
-                entradas_eur += val_op
-                salidas_eur += val_op + val_fee
+                # COMPRA/VENTA interna, PERMUTA, CONVERSION_POLVO y AJUSTE_OTRO rotan saldo existente en Binance
+                trading_eur += val_op
+                salidas_eur += val_fee
 
         # Valoración mark-to-market al cierre de mes sobre los saldos reales/anclados
         valor_cierre_eur = Decimal("0")
@@ -1056,6 +1069,7 @@ def obtener_balance_mensual(
 
         ent_div = _q2(entradas_eur * fac)
         sal_div = _q2(salidas_eur * fac)
+        trad_div = _q2(trading_eur * fac)
         bal_div = _q2(valor_cierre_eur * fac)
         var_div = _q2(bal_div - valor_previo)
         valor_previo = bal_div
@@ -1070,6 +1084,7 @@ def obtener_balance_mensual(
                 "num_ops": len(ops_mes),
                 "entradas": ent_div,
                 "salidas": sal_div,
+                "volumen_trading": trad_div,
                 "incremento": var_div,
                 "balance_acumulado": bal_div,
                 "activos_positivos": len(desglose_activos),
@@ -1101,6 +1116,7 @@ def obtener_balance_mensual(
                 "num_ops": 0,
                 "entradas": Decimal("0"),
                 "salidas": Decimal("0"),
+                "volumen_trading": Decimal("0"),
                 "balance_cierre": Decimal("0"),
                 "composicion": "",
             }
@@ -1108,6 +1124,7 @@ def obtener_balance_mensual(
         ag["num_ops"] += m["num_ops"]
         ag["entradas"] += m["entradas"]
         ag["salidas"] += m["salidas"]
+        ag["volumen_trading"] += m["volumen_trading"]
         ag["balance_cierre"] = m["balance_acumulado"]
         ag["composicion"] = m["composicion"]
 
@@ -1117,6 +1134,7 @@ def obtener_balance_mensual(
             "num_ops": ag["num_ops"],
             "entradas": _q2(ag["entradas"]),
             "salidas": _q2(ag["salidas"]),
+            "volumen_trading": _q2(ag["volumen_trading"]),
             "incremento": _q2(ag["balance_cierre"] - prev_anio_bal.get(ag["anio"], Decimal("0.00"))),
             "balance_cierre": _q2(ag["balance_cierre"]),
             "composicion": ag["composicion"],
@@ -1131,6 +1149,7 @@ def obtener_balance_mensual(
                 "etiqueta": m["etiqueta"],
                 "entradas": m["entradas"],
                 "salidas": m["salidas"],
+                "volumen_trading": m["volumen_trading"],
                 "incremento": m["incremento"],
                 "balance": m["balance_acumulado"],
             }
@@ -1142,6 +1161,7 @@ def obtener_balance_mensual(
                 "etiqueta": str(ag["anio"]),
                 "entradas": ag["entradas"],
                 "salidas": ag["salidas"],
+                "volumen_trading": ag["volumen_trading"],
                 "incremento": ag["incremento"],
                 "balance": ag["balance_cierre"],
             }
@@ -1149,18 +1169,24 @@ def obtener_balance_mensual(
         ]
     )
 
-    max_graf = max(
-        [max(d["entradas"], d["salidas"], d["balance"]) for d in datos_grafica] or [Decimal("1")]
+    max_flujo = max(
+        [max(d["entradas"], d["salidas"]) for d in datos_grafica] or [Decimal("1")]
     )
-    if max_graf <= 0:
-        max_graf = Decimal("1")
+    if max_flujo <= 0:
+        max_flujo = Decimal("1")
+    max_bal = max(
+        [d["balance"] for d in datos_grafica] or [Decimal("1")]
+    )
+    if max_bal <= 0:
+        max_bal = Decimal("1")
     for d in datos_grafica:
-        d["alt_entradas_pct"] = round(float(d["entradas"] / max_graf * Decimal("100")), 1)
-        d["alt_salidas_pct"] = round(float(d["salidas"] / max_graf * Decimal("100")), 1)
-        d["alt_balance_pct"] = round(float(max(d["balance"], Decimal("0")) / max_graf * Decimal("100")), 1)
+        d["alt_entradas_pct"] = round(float(d["entradas"] / max_flujo * Decimal("100")), 1)
+        d["alt_salidas_pct"] = round(float(d["salidas"] / max_flujo * Decimal("100")), 1)
+        d["alt_balance_pct"] = round(float(max(d["balance"], Decimal("0")) / max_bal * Decimal("100")), 1)
 
     total_ent = _q2(sum((m["entradas"] for m in serie_filtrada), Decimal("0")))
     total_sal = _q2(sum((m["salidas"] for m in serie_filtrada), Decimal("0")))
+    total_trad = _q2(sum((m["volumen_trading"] for m in serie_filtrada), Decimal("0")))
     balance_cierre = serie_filtrada[-1]["balance_acumulado"] if serie_filtrada else Decimal("0.00")
     balance_inicial_periodo = (
         prev_anio_bal.get(anio, Decimal("0.00")) if anio is not None else Decimal("0.00")
@@ -1177,6 +1203,7 @@ def obtener_balance_mensual(
             "balance_cierre": balance_cierre,
             "total_entradas": total_ent,
             "total_salidas": total_sal,
+            "total_trading": total_trad,
             "incremento_periodo": inc_periodo,
             "total_operaciones": sum(m["num_ops"] for m in serie_filtrada),
             "total_meses": len(serie_filtrada),

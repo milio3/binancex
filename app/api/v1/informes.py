@@ -66,10 +66,10 @@ def construir_contexto_balance_analitica(
         "anio_seleccionado": anio,
         "divisa_seleccionada": div,
         "moneda_seleccionada": mon_sel,
-        "p_meses": paginar_coleccion(balance["detalle_mensual"], pag_meses, tamano=12),
-        "p_activos": paginar_coleccion(analitica["balances_activos"], pag_activos, tamano=12),
-        "p_anual": paginar_coleccion(analitica["resumen_anual_monedas"], pag_anual, tamano=12),
-        "p_fiat": paginar_coleccion(analitica["resumen_fiat"]["movimientos"], pag_fiat, tamano=12),
+        "p_meses": paginar_coleccion(balance["detalle_mensual"], pag_meses, tamano=9),
+        "p_activos": paginar_coleccion(analitica["balances_activos"], pag_activos, tamano=9),
+        "p_anual": paginar_coleccion(analitica["resumen_anual_monedas"], pag_anual, tamano=9),
+        "p_fiat": paginar_coleccion(analitica["resumen_fiat"]["movimientos"], pag_fiat, tamano=8),
     }
 
 

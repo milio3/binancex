@@ -93,6 +93,10 @@
         <span class="text-[#7DD9A5] truncate" title="{{ estado.ultimo_mensaje }}">
           {{ estado.ultimo_mensaje }} ({{ transcurrido_txt }})
         </span>
+        {% elif estado.ultimo_mensaje and 'Claves API' in estado.ultimo_mensaje %}
+        <span class="text-[#7DD9A5] truncate" title="{{ estado.ultimo_mensaje }}">
+          {{ estado.ultimo_mensaje }}
+        </span>
         {% else %}
         <span class="text-[#ADB6C2] truncate">
           En BD: <strong class="text-[#F0F2F5]">{{ total_eventos_api_bd }}</strong> eventos API

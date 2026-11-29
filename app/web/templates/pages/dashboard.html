@@ -96,20 +96,35 @@
         <span class="w-2 h-2 rounded-full bg-[#7DD9A5]"></span>Cuadrado
       </span>
       {% elif descuadres > 0 %}
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#FF9292]/10 text-[#FF9292]">
+      <a
+        href="/auditoria?tab=cuadres"
+        title="Ver activos con descuadre en Auditoría"
+        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#FF9292]/10 text-[#FF9292] hover:bg-[#FF9292]/20 transition-colors"
+      >
         <span class="w-2 h-2 rounded-full bg-[#FF9292]"></span>Descuadre ({{ descuadres }})
-      </span>
+      </a>
       {% else %}
-      <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D]">
+      <a
+        href="/auditoria?tab=huecos"
+        title="Fracciones vendidas o convertidas sin lote FIFO previo (habitualmente intereses Earn o restos de polvo). Pulsa para revisar."
+        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[15px] font-medium bg-[#F2CC7D]/10 text-[#F2CC7D] hover:bg-[#F2CC7D]/20 transition-colors"
+      >
         <span class="w-2 h-2 rounded-full bg-[#F2CC7D]"></span>Huecos ({{ resumen.huecos_fifo_detectados }})
-      </span>
+      </a>
       {% endif %}
     </div>
     <div class="text-3xl font-bold text-[#F0F2F5] tabular-nums font-mono">
       {{ resumen.total_transacciones }}
     </div>
     <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
-      Bóveda: {{ total_archivos_boveda }} · Huecos FIFO: <span class="{% if resumen.huecos_fifo_detectados > 0 %}text-[#F2CC7D]{% else %}text-[#7DD9A5]{% endif %}">{{ resumen.huecos_fifo_detectados }}</span>
+      Bóveda: {{ total_archivos_boveda }} ·
+      <a
+        href="/auditoria?tab=huecos"
+        title="Ver y localizar los huecos FIFO detectados"
+        class="hover:underline {% if resumen.huecos_fifo_detectados > 0 %}text-[#F2CC7D] font-medium{% else %}text-[#7DD9A5]{% endif %}"
+      >
+        Huecos FIFO: {{ resumen.huecos_fifo_detectados }} →
+      </a>
     </p>
   </div>
 </section>
