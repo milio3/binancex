@@ -11,7 +11,7 @@
     <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-1.5">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Valor Total Cuenta al Cierre ({{ balance.divisa }})</span>
-        <div class="text-3xl font-bold tabular-nums font-mono {% if k.balance_cierre > 0 %}text-[#8AB4F8]{% elif k.balance_cierre < 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
+        <div class="text-3xl font-bold tabular-nums font-mono dato-sensible {% if k.balance_cierre > 0 %}text-[#8AB4F8]{% elif k.balance_cierre < 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
           {{ k.balance_cierre }} {{ sim }}
         </div>
         <p class="text-[15px] text-[#ADB6C2] tabular-nums">
@@ -21,7 +21,7 @@
 
       <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-1.5">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Entradas Reales (+)</span>
-        <div class="text-3xl font-bold text-[#7DD9A5] tabular-nums font-mono">
+        <div class="text-3xl font-bold text-[#7DD9A5] tabular-nums font-mono dato-sensible">
           +{{ k.total_entradas }} {{ sim }}
         </div>
         <p class="text-[15px] text-[#ADB6C2]">Depósitos, compras fiat y Earn/Airdrops</p>
@@ -29,7 +29,7 @@
 
       <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-1.5">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Salidas Reales (-)</span>
-        <div class="text-3xl font-bold text-[#FF9292] tabular-nums font-mono">
+        <div class="text-3xl font-bold text-[#FF9292] tabular-nums font-mono dato-sensible">
           -{{ k.total_salidas }} {{ sim }}
         </div>
         <p class="text-[15px] text-[#ADB6C2]">Retiros a banco/cartera y comisiones</p>
@@ -37,11 +37,11 @@
 
       <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 flex flex-col justify-between gap-1.5">
         <span class="text-[15px] font-medium text-[#C4CBD4]">Variación Patrimonial</span>
-        <div class="text-3xl font-bold tabular-nums font-mono {% if k.incremento_periodo > 0 %}text-[#7DD9A5]{% elif k.incremento_periodo < 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
+        <div class="text-3xl font-bold tabular-nums font-mono dato-sensible {% if k.incremento_periodo > 0 %}text-[#7DD9A5]{% elif k.incremento_periodo < 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
           {% if k.incremento_periodo >= 0 %}+{% endif %}{{ k.incremento_periodo }} {{ sim }}
         </div>
         <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
-          Rotación Trading: {{ k.total_trading }} {{ sim }} · {{ k.total_operaciones }} ops
+          Rotación Trading: <span class="dato-sensible">{{ k.total_trading }} {{ sim }}</span> · {{ k.total_operaciones }} ops
         </p>
       </div>
     </section>
@@ -74,7 +74,7 @@
               ></div>
             </div>
             <span class="text-[15px] font-semibold text-[#F0F2F5] tabular-nums truncate">{{ d.etiqueta }}</span>
-            <span class="text-[15px] tabular-nums font-mono text-[#8AB4F8] truncate" title="{{ d.balance }} {{ sim }}">
+            <span class="text-[15px] tabular-nums font-mono text-[#8AB4F8] truncate dato-sensible" title="{{ d.balance }} {{ sim }}">
               {{ "%.0f"|format(d.balance) }} {{ sim }}
             </span>
           </div>
@@ -119,7 +119,7 @@
               ></div>
             </div>
             <span class="text-[15px] font-semibold text-[#F0F2F5] tabular-nums truncate">{{ d.etiqueta }}</span>
-            <span class="text-[15px] tabular-nums font-mono {% if (d.entradas - d.salidas) >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %} truncate" title="Neto flujos: {{ d.entradas - d.salidas }} {{ sim }}">
+            <span class="text-[15px] tabular-nums font-mono {% if (d.entradas - d.salidas) >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %} truncate dato-sensible" title="Neto flujos: {{ d.entradas - d.salidas }} {{ sim }}">
               {% if (d.entradas - d.salidas) >= 0 %}+{% endif %}{{ "%.0f"|format(d.entradas - d.salidas) }} {{ sim }}
             </span>
           </div>
@@ -191,14 +191,14 @@
               <tr class="h-10 border-b border-white/10 hover:bg-[#303844]/40">
                 <td class="py-1.5 px-3 text-[15px] font-semibold text-[#F0F2F5] tabular-nums whitespace-nowrap">{{ m.anio }} · {{ m.mes_nombre }}</td>
                 <td class="py-1.5 px-3 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ m.num_ops }}</td>
-                <td class="py-1.5 px-3 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono whitespace-nowrap">+{{ m.entradas }} {{ sim }}</td>
-                <td class="py-1.5 px-3 text-[15px] text-right text-[#FF9292] tabular-nums font-mono whitespace-nowrap">-{{ m.salidas }} {{ sim }}</td>
-                <td class="py-1.5 px-3 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono whitespace-nowrap">{{ m.volumen_trading }} {{ sim }}</td>
-                <td class="py-1.5 px-3 text-[15px] text-right font-semibold tabular-nums font-mono whitespace-nowrap {% if m.incremento >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+                <td class="py-1.5 px-3 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono whitespace-nowrap dato-sensible">+{{ m.entradas }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right text-[#FF9292] tabular-nums font-mono whitespace-nowrap dato-sensible">-{{ m.salidas }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono whitespace-nowrap dato-sensible">{{ m.volumen_trading }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right font-semibold tabular-nums font-mono whitespace-nowrap dato-sensible {% if m.incremento >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
                   {% if m.incremento >= 0 %}+{% endif %}{{ m.incremento }} {{ sim }}
                 </td>
-                <td class="py-1.5 px-3 text-[15px] text-right font-bold text-[#8AB4F8] tabular-nums font-mono whitespace-nowrap">{{ m.balance_acumulado }} {{ sim }}</td>
-                <td class="py-1.5 px-3 text-[15px] text-[#C4CBD4] truncate max-w-[260px]" title="{{ m.composicion }}">{{ m.composicion }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right font-bold text-[#8AB4F8] tabular-nums font-mono whitespace-nowrap dato-sensible">{{ m.balance_acumulado }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-[#C4CBD4] truncate max-w-[260px] dato-sensible" title="{{ m.composicion }}">{{ m.composicion }}</td>
                 <td class="py-1.5 px-3 text-right whitespace-nowrap">
                   <a href="/transacciones?anio={{ m.anio }}" class="inline-flex items-center h-8 px-2.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#8AB4F8]">
                     Ver año
@@ -268,14 +268,14 @@
               <tr class="h-11 border-b border-white/10 hover:bg-[#303844]/40">
                 <td class="py-2 px-4 text-[15px] font-semibold text-[#F0F2F5] tabular-nums">{{ a.anio }}</td>
                 <td class="py-2 px-3 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ a.num_ops }}</td>
-                <td class="py-2 px-3 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono">+{{ a.entradas }} {{ sim }}</td>
-                <td class="py-2 px-3 text-[15px] text-right text-[#FF9292] tabular-nums font-mono">-{{ a.salidas }} {{ sim }}</td>
-                <td class="py-2 px-3 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono">{{ a.volumen_trading }} {{ sim }}</td>
-                <td class="py-2 px-3 text-[15px] text-right font-semibold tabular-nums font-mono {% if a.incremento >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+                <td class="py-2 px-3 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono dato-sensible">+{{ a.entradas }} {{ sim }}</td>
+                <td class="py-2 px-3 text-[15px] text-right text-[#FF9292] tabular-nums font-mono dato-sensible">-{{ a.salidas }} {{ sim }}</td>
+                <td class="py-2 px-3 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono dato-sensible">{{ a.volumen_trading }} {{ sim }}</td>
+                <td class="py-2 px-3 text-[15px] text-right font-semibold tabular-nums font-mono dato-sensible {% if a.incremento >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
                   {% if a.incremento >= 0 %}+{% endif %}{{ a.incremento }} {{ sim }}
                 </td>
-                <td class="py-2 px-3 text-[15px] text-right font-bold text-[#8AB4F8] tabular-nums font-mono">{{ a.balance_cierre }} {{ sim }}</td>
-                <td class="py-2 px-4 text-[15px] text-[#C4CBD4] truncate max-w-[300px]" title="{{ a.composicion }}">{{ a.composicion }}</td>
+                <td class="py-2 px-3 text-[15px] text-right font-bold text-[#8AB4F8] tabular-nums font-mono dato-sensible">{{ a.balance_cierre }} {{ sim }}</td>
+                <td class="py-2 px-4 text-[15px] text-[#C4CBD4] truncate max-w-[300px] dato-sensible" title="{{ a.composicion }}">{{ a.composicion }}</td>
               </tr>
               {% endfor %}
             </tbody>

@@ -8,10 +8,10 @@
           {{ kpis.total_entradas }} ops
         </span>
       </div>
-      <div class="text-3xl font-bold text-[#7DD9A5] tabular-nums font-mono">
+      <div class="text-3xl font-bold text-[#7DD9A5] tabular-nums font-mono dato-sensible">
         +{{ kpis.entradas_eur }} €
       </div>
-      <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      <p class="text-[15px] text-[#ADB6C2] tabular-nums dato-sensible">
         Fiat: {{ kpis.entradas_fiat_eur }} € · Cripto: {{ kpis.entradas_cripto_eur }} €
       </p>
     </div>
@@ -23,10 +23,10 @@
           {{ kpis.total_salidas }} ops
         </span>
       </div>
-      <div class="text-3xl font-bold text-[#FF9292] tabular-nums font-mono">
+      <div class="text-3xl font-bold text-[#FF9292] tabular-nums font-mono dato-sensible">
         -{{ kpis.salidas_eur }} €
       </div>
-      <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+      <p class="text-[15px] text-[#ADB6C2] tabular-nums dato-sensible">
         Fiat: {{ kpis.salidas_fiat_eur }} € · Cripto: {{ kpis.salidas_cripto_eur }} €
       </p>
     </div>
@@ -38,7 +38,7 @@
           {{ kpis.total_todas }} total
         </span>
       </div>
-      <div class="text-3xl font-bold tabular-nums font-mono {% if kpis.flujo_neto_eur >= 0 %}text-[#F0F2F5]{% else %}text-[#F2CC7D]{% endif %}">
+      <div class="text-3xl font-bold tabular-nums font-mono dato-sensible {% if kpis.flujo_neto_eur >= 0 %}text-[#F0F2F5]{% else %}text-[#F2CC7D]{% endif %}">
         {% if kpis.flujo_neto_eur >= 0 %}+{% endif %}{{ kpis.flujo_neto_eur }} €
       </div>
       <p class="text-[15px] text-[#ADB6C2]">
@@ -53,7 +53,7 @@
           Fees
         </span>
       </div>
-      <div class="text-3xl font-bold text-[#F2CC7D] tabular-nums font-mono">
+      <div class="text-3xl font-bold text-[#F2CC7D] tabular-nums font-mono dato-sensible">
         {{ kpis.comisiones_eur }} €
       </div>
       <p class="text-[15px] text-[#ADB6C2]">
@@ -104,7 +104,15 @@
             <th class="py-2.5 px-2.5 font-semibold whitespace-nowrap">Fee</th>
             <th class="py-2.5 px-2.5 font-semibold text-right whitespace-nowrap">EUR</th>
             <th class="py-2.5 px-2.5 font-semibold whitespace-nowrap">Red</th>
-            <th class="py-2.5 px-2.5 font-semibold whitespace-nowrap">Origen → Destino</th>
+            <th class="py-2.5 px-2.5 font-semibold whitespace-nowrap">
+              <span class="inline-flex items-center gap-1.5">
+                <span>Origen</span>
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4 text-[#ADB6C2]" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-4-4 4 4-4 4"/>
+                </svg>
+                <span>Destino</span>
+              </span>
+            </th>
             <th class="py-2.5 px-2.5 font-semibold whitespace-nowrap">TxID</th>
             <th class="py-2.5 px-2.5 font-semibold text-right whitespace-nowrap">Nota / Fiscal</th>
           </tr>

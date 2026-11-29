@@ -20,8 +20,8 @@
           <td class="py-2.5 px-4 text-base font-semibold text-[#F2CC7D]">{{ h.moneda }}</td>
           <td class="py-2.5 px-4 text-[15px] text-[#F0F2F5]">{{ h.tipo_evento }} · <span class="text-[#ADB6C2]">{{ h.categoria }}</span></td>
           <td class="py-2.5 px-4 text-[15px] text-[#C4CBD4]">{{ h.rol }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#FF9292] tabular-nums font-mono">{{ h.cantidad | num }}</td>
-          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono">{{ "%.4f"|format(h.valor_eur) }} €</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#FF9292] tabular-nums font-mono dato-sensible">{{ h.cantidad | num }}</td>
+          <td class="py-2.5 px-4 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono dato-sensible">{{ "%.4f"|format(h.valor_eur) }} €</td>
           <td class="py-2.5 px-4 text-right whitespace-nowrap">
             <a
               href="/transacciones?anio={{ h.anio }}&moneda={{ h.moneda }}"

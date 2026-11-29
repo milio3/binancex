@@ -32,18 +32,29 @@
       </div>
 
       <div class="inline-flex items-center gap-3 text-[15px] text-[#C4CBD4]">
-        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-          <input type="checkbox" name="incluir_spot" value="true" checked class="w-4 h-4 accent-[#8AB4F8]" />
-          Spot
-        </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-          <input type="checkbox" name="incluir_earn" value="true" checked class="w-4 h-4 accent-[#8AB4F8]" />
-          Earn
-        </label>
-        <label class="inline-flex items-center gap-1.5 cursor-pointer">
-          <input type="checkbox" name="incluir_fiat" value="true" checked class="w-4 h-4 accent-[#8AB4F8]" />
-          Fiat
-        </label>
+        {% for campo, etiqueta in [('incluir_spot', 'Spot'), ('incluir_earn', 'Earn'), ('incluir_fiat', 'Fiat')] %}
+        <div x-data="{ on: true }" class="inline-flex items-center">
+          <input type="hidden" :name="on ? '{{ campo }}' : ''" value="true" />
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="on.toString()"
+            @click="on = !on"
+            class="inline-flex items-center gap-1.5 cursor-pointer select-none"
+          >
+            <span
+              :class="on ? 'bg-[#8AB4F8]/35 border-[#8AB4F8]/60' : 'bg-[#2B333E] border-white/20'"
+              class="relative w-9 h-5 rounded-full border transition-colors inline-flex items-center"
+            >
+              <span
+                :class="on ? 'translate-x-4 bg-[#8AB4F8]' : 'translate-x-0.5 bg-[#ADB6C2]'"
+                class="w-3.5 h-3.5 rounded-full transition-transform"
+              ></span>
+            </span>
+            <span :class="on ? 'text-[#F0F2F5]' : 'text-[#ADB6C2]'">{{ etiqueta }}</span>
+          </button>
+        </div>
+        {% endfor %}
       </div>
     </div>
 

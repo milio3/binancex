@@ -15,24 +15,24 @@
 <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
   <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
     <span class="block text-[15px] text-[#ADB6C2]">Fiat Depositado / Comprado</span>
-    <span class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono">{{ fiat.total_compras_fiat_eur }} €</span>
-    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+    <span class="text-2xl font-bold text-[#8AB4F8] tabular-nums font-mono dato-sensible">{{ fiat.total_compras_fiat_eur }} €</span>
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums dato-sensible">
       Depósitos SEPA: {{ fiat.total_depositado_eur }} € · {{ fiat.total_movimientos }} movs
     </p>
   </div>
   <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
     <span class="block text-[15px] text-[#ADB6C2]">Balance Vivo (Coste FIFO)</span>
-    <span class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono">{{ rbal.coste_vivo_total_eur }} €</span>
+    <span class="text-2xl font-bold text-[#F0F2F5] tabular-nums font-mono dato-sensible">{{ rbal.coste_vivo_total_eur }} €</span>
     <p class="text-[15px] text-[#C4CBD4] tabular-nums">
       {{ rbal.activos_con_saldo_api }} criptos con saldo real en Binance
     </p>
   </div>
   <div class="bg-[#20252C] border border-white/10 rounded-xl p-5 space-y-1.5">
     <span class="block text-[15px] text-[#ADB6C2]">Ganancia / Pérdida Neta FIFO</span>
-    <span class="text-2xl font-bold tabular-nums font-mono {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+    <span class="text-2xl font-bold tabular-nums font-mono dato-sensible {% if resumen.ganancia_patrimonial_neta_eur >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
       {{ resumen.ganancia_patrimonial_neta_eur }} €
     </span>
-    <p class="text-[15px] text-[#C4CBD4] tabular-nums">
+    <p class="text-[15px] text-[#C4CBD4] tabular-nums dato-sensible">
       Earn: {{ resumen.ingresos_earn_eur }} € · Fees: {{ resumen.comisiones_totales_eur }} €
     </p>
   </div>

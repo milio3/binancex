@@ -7,13 +7,13 @@
         <span class="shrink-0 px-2.5 py-0.5 rounded-md text-[15px] font-medium {% if 'API' in arq.tipo_origen %}bg-[#8AB4F8]/10 text-[#8AB4F8]{% else %}bg-[#7DD9A5]/10 text-[#7DD9A5]{% endif %}">
           {{ arq.tipo_origen }}
         </span>
-        <span class="text-[15px] font-medium text-[#F0F2F5] truncate min-w-0" title="{{ arq.nombre_archivo }}">
+        <span class="text-[15px] font-medium text-[#F0F2F5] truncate min-w-0 dato-sensible" title="{{ arq.nombre_archivo }}">
           {{ arq.nombre_archivo }}
         </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-x-6 gap-y-1 shrink-0 text-[15px] text-[#ADB6C2] tabular-nums">
-        <span>SHA <span class="font-mono text-[#8AB4F8]">{{ arq.sha256[:12] }}…</span></span>
+        <span class="dato-sensible">SHA <span class="font-mono text-[#8AB4F8]">{{ arq.sha256[:12] }}…</span></span>
         <span>{{ arq.registros_detectados }} reg.</span>
         <span>{{ arq.creado_en_madrid[:16].replace('T', ' ') }}</span>
       </div>

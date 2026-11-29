@@ -36,10 +36,10 @@
     <div class="inline-flex items-center gap-1.5">
       {% if it.sentido == 'ENTRADA' %}
       <span class="px-2 py-0.5 rounded bg-[#1E2A24] text-[#98C9A3] text-[15px] font-semibold">{{ it.moneda }}</span>
-      <span class="text-[15px] font-semibold text-[#98C9A3] tabular-nums font-mono">+{{ it.cantidad_texto }}</span>
+      <span class="text-[15px] font-semibold text-[#98C9A3] tabular-nums font-mono dato-sensible">+{{ it.cantidad_texto }}</span>
       {% else %}
       <span class="px-2 py-0.5 rounded bg-[#2B2122] text-[#D99B9B] text-[15px] font-semibold">{{ it.moneda }}</span>
-      <span class="text-[15px] font-semibold text-[#D99B9B] tabular-nums font-mono">-{{ it.cantidad_texto }}</span>
+      <span class="text-[15px] font-semibold text-[#D99B9B] tabular-nums font-mono dato-sensible">-{{ it.cantidad_texto }}</span>
       {% endif %}
       {% if it.contrapartida_texto %}
       <span
@@ -55,7 +55,7 @@
   <td class="py-2 px-2.5 whitespace-nowrap text-[15px] tabular-nums font-mono">
     {% if it.cantidad_comision_texto %}
     <span
-      class="text-[#F2CC7D] {% if it.valor_eur_comision is not none %}cursor-help{% endif %}"
+      class="text-[#F2CC7D] dato-sensible {% if it.valor_eur_comision is not none %}cursor-help{% endif %}"
       {% if it.valor_eur_comision is not none %}title="Comisión en EUR: {{ '%.2f'|format(it.valor_eur_comision) }} €"{% endif %}
     >
       {{ it.cantidad_comision_texto }} {{ it.moneda_comision }}{% if it.valor_eur_comision is not none %}<span class="text-[#8AB4F8] font-semibold">*</span>{% endif %}
@@ -68,7 +68,7 @@
   <!-- Valor EUR -->
   <td class="py-2 px-2.5 text-right whitespace-nowrap">
     {% if it.valor_eur_operacion is not none %}
-    <span class="text-[15px] font-semibold text-[#F0F2F5] tabular-nums font-mono">
+    <span class="text-[15px] font-semibold text-[#F0F2F5] tabular-nums font-mono dato-sensible">
       {{ "%.2f"|format(it.valor_eur_operacion) }} €
     </span>
     {% else %}
@@ -105,7 +105,7 @@
       <div class="flex items-center gap-1.5">
         <span class="text-[15px] text-[#ADB6C2] w-7">De:</span>
         {% if it.direccion_origen %}
-        <span class="text-[15px] text-[#F0F2F5] font-mono tabular-nums" title="{{ it.direccion_origen }}">
+        <span class="text-[15px] text-[#F0F2F5] font-mono tabular-nums dato-sensible" title="{{ it.direccion_origen }}">
           {% if it.direccion_origen|length > 13 %}{{ it.direccion_origen[:5] }}…{{ it.direccion_origen[-4:] }}{% else %}{{ it.direccion_origen }}{% endif %}
         </span>
         <button
@@ -150,7 +150,7 @@
       <div class="flex items-center gap-1.5">
         <span class="text-[15px] text-[#ADB6C2] w-7">A:</span>
         {% if it.direccion_destino %}
-        <span class="text-[15px] text-[#F0F2F5] font-mono tabular-nums" title="{{ it.direccion_destino }}">
+        <span class="text-[15px] text-[#F0F2F5] font-mono tabular-nums dato-sensible" title="{{ it.direccion_destino }}">
           {% if it.direccion_destino|length > 13 %}{{ it.direccion_destino[:5] }}…{{ it.direccion_destino[-4:] }}{% else %}{{ it.direccion_destino }}{% endif %}
         </span>
         <button
@@ -198,7 +198,7 @@
     {% set ref_val = it.tx_id_blockchain or it.order_id %}
     {% if ref_val %}
     <div class="inline-flex items-center gap-1.5">
-      <span class="text-[15px] text-[#C4CBD4] font-mono tabular-nums" title="{{ ref_val }}">
+      <span class="text-[15px] text-[#C4CBD4] font-mono tabular-nums dato-sensible" title="{{ ref_val }}">
         {% if ref_val|length > 11 %}{{ ref_val[:5] }}…{{ ref_val[-4:] }}{% else %}{{ ref_val }}{% endif %}
       </span>
       <button

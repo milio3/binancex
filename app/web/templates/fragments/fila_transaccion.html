@@ -36,7 +36,7 @@
 
   <td class="py-2 px-3 whitespace-nowrap">
     {% if tx.moneda_entrada %}
-    <div class="inline-flex items-center gap-2">
+    <div class="inline-flex items-center gap-2 dato-sensible">
       <span class="px-2 py-0.5 rounded bg-[#7DD9A5]/10 text-[#7DD9A5] text-[15px] font-semibold">{{ tx.moneda_entrada }}</span>
       <span class="text-[15px] text-[#7DD9A5] tabular-nums font-mono">+{{ tx.cantidad_entrada | num }}</span>
     </div>
@@ -47,7 +47,7 @@
 
   <td class="py-2 px-3 whitespace-nowrap">
     {% if tx.moneda_salida %}
-    <div class="inline-flex items-center gap-2">
+    <div class="inline-flex items-center gap-2 dato-sensible">
       <span class="px-2 py-0.5 rounded bg-[#FF9292]/10 text-[#FF9292] text-[15px] font-semibold">{{ tx.moneda_salida }}</span>
       <span class="text-[15px] text-[#FF9292] tabular-nums font-mono">-{{ tx.cantidad_salida | num }}</span>
     </div>
@@ -57,11 +57,11 @@
   </td>
 
   <td class="py-2 px-3 text-[15px] text-[#F2CC7D] tabular-nums font-mono whitespace-nowrap">
-    {% if tx.moneda_comision %}{{ tx.cantidad_comision | num }} {{ tx.moneda_comision }}{% else %}<span class="text-[#6D7785]">—</span>{% endif %}
+    {% if tx.moneda_comision %}<span class="dato-sensible">{{ tx.cantidad_comision | num }} {{ tx.moneda_comision }}</span>{% else %}<span class="text-[#6D7785]">—</span>{% endif %}
   </td>
 
   <td class="py-2 px-3 text-[15px] text-right text-[#F0F2F5] tabular-nums font-mono whitespace-nowrap">
-    {% if tx.valor_eur_operacion is not none %}{{ "%.2f"|format(tx.valor_eur_operacion) }} €{% else %}<span class="text-[#6D7785]">—</span>{% endif %}
+    {% if tx.valor_eur_operacion is not none %}<span class="dato-sensible">{{ "%.2f"|format(tx.valor_eur_operacion) }} €</span>{% else %}<span class="text-[#6D7785]">—</span>{% endif %}
   </td>
 
   <td class="py-2 px-3 text-right whitespace-nowrap">

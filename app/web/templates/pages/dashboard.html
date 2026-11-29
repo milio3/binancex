@@ -50,10 +50,10 @@
         Base Ahorro
       </span>
     </div>
-    <div class="text-3xl font-bold tabular-nums font-mono {% if resumen.ganancia_patrimonial_neta_eur > 0 %}text-[#7DD9A5]{% elif resumen.ganancia_patrimonial_neta_eur < 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
+    <div class="text-3xl font-bold tabular-nums font-mono dato-sensible {% if resumen.ganancia_patrimonial_neta_eur > 0 %}text-[#7DD9A5]{% elif resumen.ganancia_patrimonial_neta_eur < 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
       {% if resumen.ganancia_patrimonial_neta_eur > 0 %}+{% endif %}{{ resumen.ganancia_patrimonial_neta_eur }} €
     </div>
-    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate dato-sensible">
       Transmisión: {{ resumen.valor_transmision_total_eur }} € · Coste: {{ resumen.coste_adquisicion_total_eur }} €
     </p>
   </div>
@@ -65,10 +65,10 @@
         Rendimientos
       </span>
     </div>
-    <div class="text-3xl font-bold tabular-nums font-mono {% if rendimientos_totales > 0 %}text-[#7DD9A5]{% else %}text-[#F0F2F5]{% endif %}">
+    <div class="text-3xl font-bold tabular-nums font-mono dato-sensible {% if rendimientos_totales > 0 %}text-[#7DD9A5]{% else %}text-[#F0F2F5]{% endif %}">
       {% if rendimientos_totales > 0 %}+{% endif %}{{ rendimientos_totales }} €
     </div>
-    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate dato-sensible">
       Earn: {{ resumen.ingresos_earn_eur }} € · Airdrops: {{ resumen.ingresos_airdrops_otros_eur }} €
     </p>
   </div>
@@ -80,10 +80,10 @@
         Fees
       </span>
     </div>
-    <div class="text-3xl font-bold tabular-nums font-mono {% if resumen.comisiones_totales_eur > 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
+    <div class="text-3xl font-bold tabular-nums font-mono dato-sensible {% if resumen.comisiones_totales_eur > 0 %}text-[#FF9292]{% else %}text-[#F0F2F5]{% endif %}">
       {{ resumen.comisiones_totales_eur }} €
     </div>
-    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate">
+    <p class="text-[15px] text-[#ADB6C2] tabular-nums truncate dato-sensible">
       Reembolsos: <span class="{% if resumen.reembolsos_fee_eur > 0 %}text-[#7DD9A5]{% endif %}">{% if resumen.reembolsos_fee_eur > 0 %}+{% endif %}{{ resumen.reembolsos_fee_eur }} €</span>
     </p>
   </div>
@@ -121,9 +121,12 @@
       <a
         href="/auditoria?tab=huecos"
         title="Ver y localizar los huecos FIFO detectados"
-        class="hover:underline {% if resumen.huecos_fifo_detectados > 0 %}text-[#F2CC7D] font-medium{% else %}text-[#7DD9A5]{% endif %}"
+        class="inline-flex items-center gap-1 hover:underline {% if resumen.huecos_fifo_detectados > 0 %}text-[#F2CC7D] font-medium{% else %}text-[#7DD9A5]{% endif %}"
       >
-        Huecos FIFO: {{ resumen.huecos_fifo_detectados }} →
+        <span>Huecos FIFO: {{ resumen.huecos_fifo_detectados }}</span>
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+        </svg>
       </a>
     </p>
   </div>

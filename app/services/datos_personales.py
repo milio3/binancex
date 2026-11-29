@@ -21,6 +21,7 @@ from app.models.tipos import normalizar_decimal_str
 from app.services.boveda_documental import archivar_bytes_en_boveda
 
 _PATRON_FECHA_STR = re.compile(r"\b(20(?:1[7-9]|2[0-9]|3[0-5])-\d{2}-\d{2})\b")
+_PATRON_CIENTIFICO_STR = re.compile(r"^[+-]?\d+(?:\.\d+)?[eE][+-]?\d+$")
 
 
 def _formatear_celda(valor: Any) -> str:
@@ -42,7 +43,13 @@ def _formatear_celda(valor: Any) -> str:
             return normalizar_decimal_str(Decimal(str(valor)))
         except Exception:
             return str(valor)
-    return str(valor).strip()
+    texto = str(valor).strip()
+    if texto and _PATRON_CIENTIFICO_STR.match(texto):
+        try:
+            return normalizar_decimal_str(Decimal(texto))
+        except Exception:
+            return texto
+    return texto
 
 
 def _extraer_fechas_fila(celdas: list[str]) -> list[str]:
@@ -56,8 +63,86 @@ def _extraer_fechas_fila(celdas: list[str]) -> list[str]:
     return fechas
 
 
+def _parsear_hoja_binance(nombre_hoja: str, filas_crudas: list[list[str]]) -> dict[str, Any]:
+    """Interpreta tablas horizontales, cabeceras bajo título de sección o fichas Campo/Valor."""
+    if not filas_crudas:
+        return {
+            "nombre": nombre_hoja,
+            "notas_previas": [],
+            "cabeceras": [],
+            "filas": [],
+            "total_registros": 0,
+            "total_columnas": 0,
+            "fecha_desde": None,
+            "fecha_hasta": None,
+        }
+
+    # Caso 1: tabla vertical Campo: | Valor (ej. Address Validate)
+    cols_por_fila = [len([c for c in f if c != ""]) for f in filas_crudas]
+    es_ficha_vertical = (
+        max(cols_por_fila) == 2
+        and any(len(f) >= 1 and f[0].endswith(":") for f in filas_crudas)
+    )
+    if es_ficha_vertical:
+        cabeceras = ["Campo", "Valor"]
+        datos = [[(f[0].rstrip(":") if len(f) > 0 else ""), (f[1] if len(f) > 1 else "")] for f in filas_crudas]
+        notas_previas: list[str] = []
+    else:
+        # Buscar la fila de cabecera real saltando notas/títulos previos de 1 sola columna (ej. Spot, !Note:)
+        idx_cab = 0
+        notas_previas = []
+        max_cols_hoja = max(cols_por_fila)
+        if max_cols_hoja >= 2:
+            for idx, fila in enumerate(filas_crudas):
+                no_vacias = [c for c in fila if c != ""]
+                if len(no_vacias) >= 2:
+                    idx_cab = idx
+                    break
+                if no_vacias:
+                    notas_previas.append(no_vacias[0])
+
+        cab_raw = filas_crudas[idx_cab]
+        max_cols = max(len(f) for f in filas_crudas[idx_cab:])
+        cabeceras = [
+            (cab_raw[i] if i < len(cab_raw) and cab_raw[i] else f"Columna {i + 1}")
+            for i in range(max_cols)
+        ]
+        datos = [
+            [(fila[i] if i < len(fila) else "") for i in range(max_cols)]
+            for fila in filas_crudas[idx_cab + 1 :]
+        ]
+
+    # Eliminar columnas completamente vacías en todas las filas de datos (como Currency Code vacío en Account Balance)
+    if cabeceras and datos:
+        indices_activos = [
+            idx
+            for idx in range(len(cabeceras))
+            if any(idx < len(f) and f[idx] != "" for f in datos)
+        ]
+        if indices_activos and len(indices_activos) < len(cabeceras):
+            cabeceras = [cabeceras[i] for i in indices_activos]
+            datos = [[f[i] for i in indices_activos] for f in datos]
+
+    fechas_hoja: list[str] = []
+    for nota in notas_previas:
+        fechas_hoja.extend(_extraer_fechas_fila([nota]))
+    for fila in datos:
+        fechas_hoja.extend(_extraer_fechas_fila(fila))
+
+    return {
+        "nombre": nombre_hoja,
+        "notas_previas": notas_previas,
+        "cabeceras": cabeceras,
+        "filas": datos,
+        "total_registros": len(datos),
+        "total_columnas": len(cabeceras),
+        "fecha_desde": min(fechas_hoja) if fechas_hoja else None,
+        "fecha_hasta": max(fechas_hoja) if fechas_hoja else None,
+    }
+
+
 def analizar_excel_datos_personales(contenido: bytes, nombre_archivo: str) -> dict[str, Any]:
-    """Analiza todas las pestañas de un Excel (.xlsx) devolviendo estructura y filas normalizadas."""
+    """Analiza todas las pestañas de un Excel (.xlsx) reseteando dimensiones XML incorrectas."""
     if not contenido:
         raise ValueError("El archivo Excel recibido está vacío.")
 
@@ -75,63 +160,23 @@ def analizar_excel_datos_personales(contenido: bytes, nombre_archivo: str) -> di
     try:
         for nombre_hoja in wb.sheetnames:
             ws = wb[nombre_hoja]
+            # Binance suele exportar el XML con <dimension ref="A1"/>; resetear para leer todas las filas
+            ws.reset_dimensions()
             filas_crudas: list[list[str]] = []
             for row in ws.iter_rows(values_only=True):
                 convertida = [_formatear_celda(c) for c in row]
-                # Recortar celdas vacías al final para evitar columnas fantasma
                 while convertida and convertida[-1] == "":
                     convertida.pop()
                 if any(celda != "" for celda in convertida):
                     filas_crudas.append(convertida)
 
-            if not filas_crudas:
-                hojas.append(
-                    {
-                        "nombre": nombre_hoja,
-                        "cabeceras": [],
-                        "filas": [],
-                        "total_registros": 0,
-                        "total_columnas": 0,
-                        "fecha_desde": None,
-                        "fecha_hasta": None,
-                    }
-                )
-                continue
-
-            max_cols = max(len(f) for f in filas_crudas)
-            primera = filas_crudas[0]
-            cabeceras = [
-                (primera[i] if i < len(primera) and primera[i] else f"Columna {i + 1}")
-                for i in range(max_cols)
-            ]
-
-            datos = filas_crudas[1:] if len(filas_crudas) > 1 else []
-            filas_norm: list[list[str]] = []
-            fechas_hoja: list[str] = []
-            for fila in datos:
-                ajustada = [(fila[i] if i < len(fila) else "") for i in range(max_cols)]
-                filas_norm.append(ajustada)
-                fechas_fila = _extraer_fechas_fila(ajustada)
-                if fechas_fila:
-                    fechas_hoja.extend(fechas_fila)
-                    fechas_globales.extend(fechas_fila)
-
-            f_desde = min(fechas_hoja) if fechas_hoja else None
-            f_hasta = max(fechas_hoja) if fechas_hoja else None
-            total_reg = len(filas_norm)
-            total_registros_global += total_reg
-
-            hojas.append(
-                {
-                    "nombre": nombre_hoja,
-                    "cabeceras": cabeceras,
-                    "filas": filas_norm,
-                    "total_registros": total_reg,
-                    "total_columnas": max_cols,
-                    "fecha_desde": f_desde,
-                    "fecha_hasta": f_hasta,
-                }
-            )
+            hoja_parsed = _parsear_hoja_binance(nombre_hoja, filas_crudas)
+            total_registros_global += hoja_parsed["total_registros"]
+            if hoja_parsed["fecha_desde"]:
+                fechas_globales.append(hoja_parsed["fecha_desde"])
+            if hoja_parsed["fecha_hasta"]:
+                fechas_globales.append(hoja_parsed["fecha_hasta"])
+            hojas.append(hoja_parsed)
     finally:
         wb.close()
 
@@ -162,6 +207,8 @@ def importar_excel_datos_personales(
         rango_hasta_utc=analisis["rango_hasta"],
         registros_detectados=int(analisis["total_registros"]),
     )
+    if archivo.registros_detectados != int(analisis["total_registros"]):
+        archivo.registros_detectados = int(analisis["total_registros"])
     db.commit()
     db.refresh(archivo)
     return archivo, es_nuevo, analisis
@@ -282,8 +329,8 @@ def generar_html_informe_datos_personales(
         f"<td><strong>{html.escape(h['nombre'])}</strong></td>"
         f"<td style='text-align:right'>{h['total_registros']}</td>"
         f"<td style='text-align:right'>{h['total_columnas']}</td>"
-        f"<td>{html.escape((h['fecha_desde'] or '—') + (' → ' + h['fecha_hasta'] if h['fecha_hasta'] and h['fecha_hasta'] != h['fecha_desde'] else ''))}</td>"
-        f"<td>{html.escape(', '.join(h['cabeceras'][:6]))}{'…' if len(h['cabeceras']) > 6 else ''}</td>"
+        f"<td>{html.escape((h['fecha_desde'] or '—') + (' - ' + h['fecha_hasta'] if h['fecha_hasta'] and h['fecha_hasta'] != h['fecha_desde'] else ''))}</td>"
+        f"<td>{html.escape(', '.join(h['cabeceras'][:6]))}{'...' if len(h['cabeceras']) > 6 else ''}</td>"
         f"</tr>"
         for h in analisis["hojas"]
     )
@@ -337,7 +384,7 @@ def generar_html_informe_datos_personales(
 <div class="wrap">
   <h1>Informe Simplificado · Datos Personales Binance</h1>
   <div class="meta">
-    Archivo: <strong>{html.escape(arq.nombre_archivo)}</strong> · SHA-256: <code>{arq.sha256[:16]}…</code> ·
+    Archivo: <strong>{html.escape(arq.nombre_archivo)}</strong> · SHA-256: <code>{arq.sha256[:16]}</code> ·
     Pestañas: <strong>{analisis['total_hojas']}</strong> · Registros totales: <strong>{analisis['total_registros']}</strong> ·
     Generado: {fecha_gen}
   </div>

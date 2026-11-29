@@ -773,7 +773,8 @@ def test_claves_api_web_tab_huecos_y_balance_earn_y_trading(
     r_bal_page = client.get("/balance")
     assert r_bal_page.status_code == 200
     assert 'name="tipo"' in r_bal_page.text
-    assert 'name="solo_saldo"' in r_bal_page.text
+    assert 'role="switch"' in r_bal_page.text
+    assert "solo_saldo" in r_bal_page.text
     assert 'name="divisa"' not in r_bal_page.text
     assert "text-[#F2CC7D]" in r_bal_page.text
     assert "Limpiar filtros" in r_bal_page.text
@@ -873,3 +874,102 @@ def test_pestana_datos_personales_excel_multipestana_y_mes_a_mes_12_filas(
     assert "Informe Simplificado · Datos Personales Binance" in r_html.text
     assert "Perfil KYC" in r_html.text
     assert "Europe/Madrid" not in r_html.text
+
+
+def test_ux_privacidad_ojito_switches_y_enlaces_binance(
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Verifica el botón de privacidad (ojito), switches sin checkbox y enlaces oficiales Binance."""
+    client = entorno_aislado["client"]
+
+    # Páginas principales con botón de ojo, iconos SVG y cero checkbox clásicos
+    rutas = ["/", "/balance", "/flujos", "/transacciones", "/auditoria", "/datos-personales"]
+    for ruta in rutas:
+        resp = client.get(ruta)
+        assert resp.status_code == 200, f"Fallo en ruta {ruta}"
+        assert 'id="btn-modo-privacidad"' in resp.text
+        assert 'type="checkbox"' not in resp.text
+        assert "<svg" in resp.text
+
+    # Enlaces y avisos de solo lectura / privacidad en panel principal y datos personales
+    r_home = client.get("/")
+    assert 'role="switch"' in r_home.text
+    assert "https://www.binance.com/es/my/settings/api-management" in r_home.text
+    assert "solo lectura" in r_home.text.lower()
+    assert "dato-sensible" in r_home.text
+
+    r_dp = client.get("/datos-personales")
+    assert "https://www.binance.com/es/my/settings/preference" in r_dp.text
+    assert "Privacidad" in r_dp.text
+    assert "Descargar datos personales" in r_dp.text
+
+
+def test_excel_datos_personales_dimension_a1_notas_y_vertical(
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Verifica parseo de Excel Binance con dimension=A1, fila título, notación científica y hoja vertical."""
+    import io
+    import re
+    import zipfile
+    from openpyxl import Workbook
+
+    client = entorno_aislado["client"]
+
+    wb = Workbook()
+    ws_bal = wb.active
+    ws_bal.title = "Account Balance"
+    ws_bal.append(["Spot"])
+    ws_bal.append(["Currency Name", "All Positions", "Vacia"])
+    ws_bal.append(["ADA", "7.3E-7", None])
+    ws_bal.append(["EUR", "1250.5", None])
+
+    ws_val = wb.create_sheet("Address Validate")
+    ws_val.append(["Residence:", "ES"])
+    ws_val.append(["KYC Level:", "2"])
+
+    raw = io.BytesIO()
+    wb.save(raw)
+    wb.close()
+
+    # Forzar <dimension ref="A1"/> dentro de los XML de las hojas como hace Binance
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw.getvalue()), "r") as zin, zipfile.ZipFile(
+        out, "w", compression=zipfile.ZIP_DEFLATED
+    ) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename.startswith("xl/worksheets/sheet") and item.filename.endswith(".xml"):
+                txt = data.decode("utf-8")
+                txt = re.sub(r'<dimension ref="[^"]+"\s*/?>', '<dimension ref="A1"/>', txt)
+                data = txt.encode("utf-8")
+            zout.writestr(item, data)
+
+    r_up = client.post(
+        "/api/v1/datos-personales/subir",
+        files={
+            "archivo": (
+                "binance_dimension_a1.xlsx",
+                out.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        headers={"HX-Request": "true"},
+    )
+    assert r_up.status_code == 200
+    assert "Account Balance (2)" in r_up.text
+    assert "Address Validate (2)" in r_up.text
+    assert "dato-sensible" in r_up.text
+
+    r_ab = client.get("/api/v1/datos-personales/panel?hoja=Account%20Balance&pagina=1")
+    assert r_ab.status_code == 200
+    assert "0.00000073" in r_ab.text
+    assert "7.3E-7" not in r_ab.text
+    assert "Vacia" not in r_ab.text
+
+    r_val = client.get("/api/v1/datos-personales/panel?hoja=Address%20Validate&pagina=1")
+    assert r_val.status_code == 200
+    assert "Residence" in r_val.text
+    assert "ES" in r_val.text
+    assert "KYC Level" in r_val.text
+    assert "Campo" in r_val.text
+    assert "Valor" in r_val.text

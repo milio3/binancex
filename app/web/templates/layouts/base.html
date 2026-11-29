@@ -9,7 +9,11 @@
   <script defer src="https://unpkg.com/alpinejs@3.14.8/dist/cdn.min.js"></script>
   <link rel="stylesheet" href="/static/css/binancex.css" />
 </head>
-<body class="min-h-screen bg-[#171A1F] text-[#F0F2F5] selection:bg-[#8AB4F8]/30">
+<body
+  x-data="{ privacidadOculta: localStorage.getItem('binancex_privacidad') === '1' }"
+  :class="{ 'modo-privacidad': privacidadOculta }"
+  class="min-h-screen bg-[#171A1F] text-[#F0F2F5] selection:bg-[#8AB4F8]/30"
+>
   <div class="min-h-screen flex flex-col">
     <!-- Barra de navegación superior compacta QHD -->
     <header class="bg-[#20252C] border-b border-white/10 sticky top-0 z-30">
@@ -26,33 +30,56 @@
           </div>
         </a>
 
-        <nav aria-label="Navegación principal" class="flex items-center gap-1.5 lg:gap-2 flex-wrap">
+        <nav aria-label="Navegación principal" class="flex items-center gap-1 lg:gap-1.5 flex-wrap">
           {% set nav_items = [
-            ('/', 'dashboard', 'Panel Fiscal'),
-            ('/transacciones', 'transacciones', 'Libro Maestro'),
-            ('/flujos', 'flujos', 'Entradas y Salidas'),
-            ('/balance', 'balance', 'Balance y Analítica'),
-            ('/informes', 'informes', 'Informes AEAT'),
-            ('/auditoria', 'auditoria', 'Auditoría y Lotes'),
-            ('/datos-personales', 'datos_personales', 'Datos Personales')
+            ('/', 'dashboard', 'Panel Fiscal', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6'),
+            ('/transacciones', 'transacciones', 'Libro Maestro', 'M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z'),
+            ('/flujos', 'flujos', 'Entradas y Salidas', 'M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5'),
+            ('/balance', 'balance', 'Balance y Analítica', 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z'),
+            ('/informes', 'informes', 'Informes AEAT', 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z'),
+            ('/auditoria', 'auditoria', 'Auditoría y Lotes', 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z'),
+            ('/datos-personales', 'datos_personales', 'Datos Personales', 'M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z')
           ] %}
-          {% for href, clave, etiqueta in nav_items %}
+          {% for href, clave, etiqueta, svg_d in nav_items %}
           <a
             href="{{ href }}"
-            class="h-11 px-4 rounded-lg inline-flex items-center text-[15px] font-medium transition-colors
+            class="h-10 px-3 rounded-lg inline-flex items-center gap-1.5 text-[15px] font-medium transition-colors
             {% if pagina_activa == clave %}
               bg-[#8AB4F8]/15 text-[#8AB4F8] border border-[#8AB4F8]/35
             {% else %}
               text-[#C4CBD4] hover:text-[#F0F2F5] hover:bg-[#282F38] border border-transparent
             {% endif %}"
           >
-            {{ etiqueta }}
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="{{ svg_d }}" />
+            </svg>
+            <span>{{ etiqueta }}</span>
           </a>
           {% endfor %}
         </nav>
 
-        <div class="hidden xl:flex items-center gap-3 text-[15px] text-[#ADB6C2] tabular-nums shrink-0">
-          <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#282F38] border border-white/10">
+        <div class="flex items-center gap-2.5 text-[15px] text-[#ADB6C2] tabular-nums shrink-0">
+          <!-- Botón ojito Modo Privacidad (oculta/muestra saldos, direcciones, datos personales) -->
+          <button
+            type="button"
+            id="btn-modo-privacidad"
+            @click="privacidadOculta = !privacidadOculta; localStorage.setItem('binancex_privacidad', privacidadOculta ? '1' : '0')"
+            :aria-pressed="privacidadOculta.toString()"
+            :title="privacidadOculta ? 'Mostrar saldos y datos sensibles' : 'Ocultar saldos, cuentas, direcciones y datos personales'"
+            :class="privacidadOculta ? 'bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45' : 'bg-[#282F38] text-[#C4CBD4] border-white/15 hover:text-[#F0F2F5] hover:bg-[#303844]'"
+            class="h-10 px-3 rounded-lg border inline-flex items-center gap-2 text-[15px] font-medium transition-colors cursor-pointer"
+          >
+            <svg x-show="!privacidadOculta" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <svg x-show="privacidadOculta" x-cloak class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88" />
+            </svg>
+            <span class="hidden md:inline" x-text="privacidadOculta ? 'Oculto' : 'Visible'"></span>
+          </button>
+
+          <span class="hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#282F38] border border-white/10">
             <span class="w-2.5 h-2.5 rounded-full bg-[#7DD9A5]"></span>
             v{{ version }}
           </span>

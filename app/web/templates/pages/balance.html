@@ -95,25 +95,44 @@
           </select>
         </div>
 
-        <label class="inline-flex items-center gap-2 h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#C4CBD4] cursor-pointer">
-          <input
-            type="checkbox"
-            name="solo_saldo"
-            value="true"
-            {% if solo_saldo_seleccionado %}checked{% endif %}
-            class="w-4 h-4 accent-[#F2CC7D]"
-          />
-          Solo saldo &gt; 0
-        </label>
+        <div
+          x-data="{ soloSaldo: {{ 'true' if solo_saldo_seleccionado else 'false' }} }"
+          x-on:reset-filtros-balance.window="soloSaldo = false"
+          class="inline-flex items-center"
+        >
+          <input type="hidden" :name="soloSaldo ? 'solo_saldo' : ''" value="true" />
+          <button
+            type="button"
+            role="switch"
+            aria-label="Filtrar solo activos con saldo positivo"
+            :aria-checked="soloSaldo.toString()"
+            @click="soloSaldo = !soloSaldo; $nextTick(() => htmx.trigger($refs.formFiltros, 'change'))"
+            class="inline-flex items-center gap-2.5 h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#C4CBD4] cursor-pointer select-none"
+          >
+            <span
+              :class="soloSaldo ? 'bg-[#F2CC7D]/35 border-[#F2CC7D]/60' : 'bg-[#2B333E] border-white/20'"
+              class="relative w-9 h-5 rounded-full border transition-colors inline-flex items-center shrink-0"
+            >
+              <span
+                :class="soloSaldo ? 'translate-x-4 bg-[#F2CC7D]' : 'translate-x-0.5 bg-[#ADB6C2]'"
+                class="w-3.5 h-3.5 rounded-full transition-transform"
+              ></span>
+            </span>
+            <span :class="soloSaldo ? 'text-[#F2CC7D] font-medium' : 'text-[#C4CBD4]'">Solo saldo &gt; 0</span>
+          </button>
+        </div>
 
         <button
           type="button"
-          @click="$refs.formFiltros.reset()"
+          @click="$refs.formFiltros.reset(); window.dispatchEvent(new CustomEvent('reset-filtros-balance'))"
           hx-get="/api/v1/informes/balance-analitica"
           hx-target="#panel-balance-analitica"
           hx-swap="outerHTML"
-          class="h-10 px-3.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#C4CBD4] ml-auto cursor-pointer"
+          class="h-10 px-3.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] active:scale-[0.98] border border-white/20 text-[15px] font-medium text-[#C4CBD4] ml-auto cursor-pointer inline-flex items-center gap-1.5"
         >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
           Limpiar filtros
         </button>
       </div>
