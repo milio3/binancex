@@ -22,12 +22,6 @@ from app.models.transacciones import TransaccionUnificada
 from app.services.motor_fiscal_fifo import obtener_resumen_fiscal_anual
 
 
-def _str_num(valor: Decimal | None) -> str:
-    if valor is None:
-        return ""
-    return format(valor, "f").rstrip("0").rstrip(".") or "0"
-
-
 def _float_o_str(valor: Decimal | None) -> float | str:
     if valor is None:
         return ""
@@ -368,10 +362,6 @@ def generar_csv_individual_bytes(
     escritor.writerow(cabeceras)
     escritor.writerows(filas)
     return clave, sio.getvalue().encode("utf-8-sig")
-
-
-def _es_celda_numerica(valor: Any) -> bool:
-    return isinstance(valor, (int, float, Decimal)) and not isinstance(valor, bool)
 
 
 def _formatear_celda_html(valor: Any) -> tuple[str, str]:

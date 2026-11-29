@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+APP_VERSION: str = "1.0.0"
 ZONA_HORARIA_MADRID = ZoneInfo("Europe/Madrid")
 
 
@@ -42,7 +43,7 @@ class Configuracion(BaseSettings):
     )
 
     NOMBRE_APP: str = "BinanceX"
-    VERSION: str = "0.9.0"
+    VERSION: str = APP_VERSION
     ENTORNO: str = "desarrollo"
     PUERTO_APP: int = 8050
     TZ: str = "Europe/Madrid"
