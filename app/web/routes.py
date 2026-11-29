@@ -25,6 +25,7 @@ from app.models.boveda import ArchivoBoveda
 from app.models.fiscal import LoteFifo, ResumenCuadreActivo
 from app.models.transacciones import TransaccionUnificada
 from app.services.boveda_documental import verificar_integridad_boveda
+from app.services.datos_personales import construir_contexto_datos_personales
 from app.services.flujos_cuenta import consultar_flujos_cuenta
 from app.services.motor_fiscal_fifo import (
     obtener_balance_mensual,
@@ -310,5 +311,25 @@ def vista_auditoria(
             "ctx_lotes": ctx_lotes,
             "ctx_huecos": ctx_huecos,
             "diagnostico_global": diagnostico_global,
+        },
+    )
+
+
+@router.get("/datos-personales", response_class=HTMLResponse)
+def vista_datos_personales(
+    request: Request,
+    archivo_id: int | None = Query(default=None),
+    hoja: str = Query(default="_resumen"),
+    db: Session = Depends(get_db),
+) -> HTMLResponse:
+    cfg = obtener_configuracion()
+    ctx = construir_contexto_datos_personales(db, archivo_id=archivo_id, hoja=hoja, tamano=10)
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/datos_personales.html",
+        context={
+            "pagina_activa": "datos_personales",
+            "version": cfg.VERSION,
+            **ctx,
         },
     )

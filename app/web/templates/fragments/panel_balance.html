@@ -152,7 +152,7 @@
           <button
             type="button"
             @click="vistaDetalle = 'meses'"
-            :class="vistaDetalle === 'meses' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20'"
+            :class="vistaDetalle === 'meses' ? 'bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20'"
             class="h-10 px-3.5 rounded-lg border text-[15px] font-medium cursor-pointer"
           >
             Mensual ({{ pm.total }})
@@ -160,7 +160,7 @@
           <button
             type="button"
             @click="vistaDetalle = 'anual'"
-            :class="vistaDetalle === 'anual' ? 'bg-[#8AB4F8]/15 text-[#8AB4F8] border-[#8AB4F8]/40' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20'"
+            :class="vistaDetalle === 'anual' ? 'bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45' : 'bg-[#2B333E] text-[#C4CBD4] border-white/20'"
             class="h-10 px-3.5 rounded-lg border text-[15px] font-medium cursor-pointer"
           >
             Anual ({{ balance.resumen_anual | length }})
@@ -168,39 +168,39 @@
         </div>
       </div>
 
-      <!-- Tabla Mes a Mes paginable (9 filas/pág) -->
+      <!-- Tabla Mes a Mes paginable (12 filas/pág compactas para caber en 1 ventana) -->
       <div x-show="vistaDetalle === 'meses'" class="space-y-3">
         {% if pm.registros %}
         <div class="bg-[#1A1D23] border border-white/10 rounded-lg">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
-                <th class="py-2.5 px-4 font-semibold">Año / Mes</th>
-                <th class="py-2.5 px-3 font-semibold text-right">Ops</th>
-                <th class="py-2.5 px-3 font-semibold text-right">Entradas (+)</th>
-                <th class="py-2.5 px-3 font-semibold text-right">Salidas (-)</th>
-                <th class="py-2.5 px-3 font-semibold text-right">Trading</th>
-                <th class="py-2.5 px-3 font-semibold text-right">Variación</th>
-                <th class="py-2.5 px-3 font-semibold text-right">Valor Cierre</th>
-                <th class="py-2.5 px-4 font-semibold">Composición Principal</th>
-                <th class="py-2.5 px-4 font-semibold text-right">Libro</th>
+                <th class="py-2 px-3 font-semibold">Año / Mes</th>
+                <th class="py-2 px-3 font-semibold text-right">Ops</th>
+                <th class="py-2 px-3 font-semibold text-right">Entradas (+)</th>
+                <th class="py-2 px-3 font-semibold text-right">Salidas (-)</th>
+                <th class="py-2 px-3 font-semibold text-right">Trading</th>
+                <th class="py-2 px-3 font-semibold text-right">Variación</th>
+                <th class="py-2 px-3 font-semibold text-right">Valor Cierre</th>
+                <th class="py-2 px-3 font-semibold">Composición Principal</th>
+                <th class="py-2 px-3 font-semibold text-right">Libro</th>
               </tr>
             </thead>
             <tbody>
               {% for m in pm.registros %}
-              <tr class="h-11 border-b border-white/10 hover:bg-[#303844]/40">
-                <td class="py-2 px-4 text-[15px] font-semibold text-[#F0F2F5] tabular-nums whitespace-nowrap">{{ m.anio }} · {{ m.mes_nombre }}</td>
-                <td class="py-2 px-3 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ m.num_ops }}</td>
-                <td class="py-2 px-3 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono whitespace-nowrap">+{{ m.entradas }} {{ sim }}</td>
-                <td class="py-2 px-3 text-[15px] text-right text-[#FF9292] tabular-nums font-mono whitespace-nowrap">-{{ m.salidas }} {{ sim }}</td>
-                <td class="py-2 px-3 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono whitespace-nowrap">{{ m.volumen_trading }} {{ sim }}</td>
-                <td class="py-2 px-3 text-[15px] text-right font-semibold tabular-nums font-mono whitespace-nowrap {% if m.incremento >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
+              <tr class="h-10 border-b border-white/10 hover:bg-[#303844]/40">
+                <td class="py-1.5 px-3 text-[15px] font-semibold text-[#F0F2F5] tabular-nums whitespace-nowrap">{{ m.anio }} · {{ m.mes_nombre }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right text-[#C4CBD4] tabular-nums font-mono">{{ m.num_ops }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right text-[#7DD9A5] tabular-nums font-mono whitespace-nowrap">+{{ m.entradas }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right text-[#FF9292] tabular-nums font-mono whitespace-nowrap">-{{ m.salidas }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right text-[#ADB6C2] tabular-nums font-mono whitespace-nowrap">{{ m.volumen_trading }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-right font-semibold tabular-nums font-mono whitespace-nowrap {% if m.incremento >= 0 %}text-[#7DD9A5]{% else %}text-[#FF9292]{% endif %}">
                   {% if m.incremento >= 0 %}+{% endif %}{{ m.incremento }} {{ sim }}
                 </td>
-                <td class="py-2 px-3 text-[15px] text-right font-bold text-[#8AB4F8] tabular-nums font-mono whitespace-nowrap">{{ m.balance_acumulado }} {{ sim }}</td>
-                <td class="py-2 px-4 text-[15px] text-[#C4CBD4] truncate max-w-[260px]" title="{{ m.composicion }}">{{ m.composicion }}</td>
-                <td class="py-2 px-4 text-right whitespace-nowrap">
-                  <a href="/transacciones?anio={{ m.anio }}" class="inline-flex items-center h-8 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#8AB4F8]">
+                <td class="py-1.5 px-3 text-[15px] text-right font-bold text-[#8AB4F8] tabular-nums font-mono whitespace-nowrap">{{ m.balance_acumulado }} {{ sim }}</td>
+                <td class="py-1.5 px-3 text-[15px] text-[#C4CBD4] truncate max-w-[260px]" title="{{ m.composicion }}">{{ m.composicion }}</td>
+                <td class="py-1.5 px-3 text-right whitespace-nowrap">
+                  <a href="/transacciones?anio={{ m.anio }}" class="inline-flex items-center h-8 px-2.5 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#8AB4F8]">
                     Ver año
                   </a>
                 </td>

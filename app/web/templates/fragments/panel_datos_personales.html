@@ -1,0 +1,241 @@
+<div id="panel-datos-personales" class="space-y-4">
+  {% if mensaje_error is defined and mensaje_error %}
+  <div class="rounded-lg border border-[#FF9292]/35 bg-[#FF9292]/10 px-4 py-3 text-[15px] text-[#FF9292]">
+    {{ mensaje_error }}
+  </div>
+  {% endif %}
+  {% if mensaje_exito is defined and mensaje_exito %}
+  <div class="rounded-lg border border-[#7DD9A5]/35 bg-[#7DD9A5]/10 px-4 py-3 text-[15px] text-[#7DD9A5]">
+    {{ mensaje_exito }}
+  </div>
+  {% endif %}
+  {% if error_carga is defined and error_carga %}
+  <div class="rounded-lg border border-[#FF9292]/35 bg-[#FF9292]/10 px-4 py-3 text-[15px] text-[#FF9292]">
+    {{ error_carga }}
+  </div>
+  {% endif %}
+
+  {% if tiene_archivo and analisis %}
+  <!-- 4 KPIs Resumen del Excel custodiado -->
+  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1">
+      <span class="text-[15px] font-medium text-[#C4CBD4]">Archivo en Bóveda</span>
+      <div class="text-lg font-bold text-[#F0F2F5] truncate" title="{{ archivo_activo.nombre_archivo }}">
+        {{ archivo_activo.nombre_archivo }}
+      </div>
+      <p class="text-[15px] text-[#ADB6C2] font-mono tabular-nums">SHA {{ archivo_activo.sha256[:14] }}…</p>
+    </div>
+
+    <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1">
+      <span class="text-[15px] font-medium text-[#C4CBD4]">Pestañas Detectadas</span>
+      <div class="text-3xl font-bold text-[#F2CC7D] tabular-nums font-mono">{{ analisis.total_hojas }}</div>
+      <p class="text-[15px] text-[#ADB6C2]">Hojas analizadas en el Excel</p>
+    </div>
+
+    <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1">
+      <span class="text-[15px] font-medium text-[#C4CBD4]">Total de Registros</span>
+      <div class="text-3xl font-bold text-[#7DD9A5] tabular-nums font-mono">{{ analisis.total_registros }}</div>
+      <p class="text-[15px] text-[#ADB6C2]">Filas de datos encontradas</p>
+    </div>
+
+    <div class="bg-[#20252C] border border-white/10 rounded-xl p-4 flex flex-col justify-between gap-1">
+      <span class="text-[15px] font-medium text-[#C4CBD4]">Informe Simplificado</span>
+      <div class="text-[15px] font-semibold text-[#F0F2F5] tabular-nums">
+        {% if analisis.rango_desde %}
+          {{ analisis.rango_desde }}{% if analisis.rango_hasta and analisis.rango_hasta != analisis.rango_desde %} → {{ analisis.rango_hasta }}{% endif %}
+        {% else %}
+          Sin rango de fechas
+        {% endif %}
+      </div>
+      <div class="pt-1">
+        <a
+          href="/api/v1/datos-personales/descargar/html?archivo_id={{ archivo_activo.id }}"
+          target="_blank"
+          class="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg bg-[#8AB4F8] hover:bg-[#A6C7FF] text-[#171A1F] text-[15px] font-semibold shadow-sm"
+        >
+          Descargar Informe HTML
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Selector por pestañas (color ámbar #F2CC7D) + filtro de búsqueda -->
+  <section class="bg-[#20252C] border border-white/10 rounded-xl p-4 space-y-4">
+    <div class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 border-b border-white/10 pb-3">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          hx-get="/api/v1/datos-personales/panel?archivo_id={{ archivo_activo.id }}&hoja=_resumen&pagina=1"
+          hx-target="#panel-datos-personales"
+          hx-swap="outerHTML"
+          class="h-10 px-3.5 rounded-lg border text-[15px] font-semibold cursor-pointer transition-all
+          {% if hoja_seleccionada == '_resumen' %}
+            bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45
+          {% else %}
+            bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]
+          {% endif %}"
+        >
+          Resumen Simplificado
+        </button>
+
+        {% for h in analisis.hojas %}
+        <button
+          type="button"
+          hx-get="/api/v1/datos-personales/panel?archivo_id={{ archivo_activo.id }}&hoja={{ h.nombre | urlencode }}&pagina=1"
+          hx-target="#panel-datos-personales"
+          hx-swap="outerHTML"
+          class="h-10 px-3.5 rounded-lg border text-[15px] font-semibold cursor-pointer transition-all tabular-nums
+          {% if hoja_seleccionada == h.nombre %}
+            bg-[#F2CC7D]/15 text-[#F2CC7D] border-[#F2CC7D]/45
+          {% else %}
+            bg-[#2B333E] text-[#C4CBD4] border-white/20 hover:bg-[#36404E]
+          {% endif %}"
+        >
+          {{ h.nombre }} ({{ h.total_registros }})
+        </button>
+        {% endfor %}
+      </div>
+
+      {% if hoja_seleccionada != '_resumen' %}
+      <form
+        hx-get="/api/v1/datos-personales/panel"
+        hx-target="#panel-datos-personales"
+        hx-swap="outerHTML"
+        hx-trigger="submit, keyup delay:300ms from:#dp-buscar"
+        class="flex items-center gap-2 shrink-0"
+      >
+        <input type="hidden" name="archivo_id" value="{{ archivo_activo.id }}" />
+        <input type="hidden" name="hoja" value="{{ hoja_seleccionada }}" />
+        <input type="hidden" name="pagina" value="1" />
+        <input
+          id="dp-buscar"
+          type="text"
+          name="q"
+          value="{{ q }}"
+          placeholder="Buscar en pestaña..."
+          class="h-10 px-3 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] placeholder-[#6D7785]"
+        />
+      </form>
+      {% endif %}
+    </div>
+
+    {% if hoja_seleccionada == '_resumen' %}
+    <!-- Vista Global Simplificada de todas las pestañas -->
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+            <th class="py-2.5 px-4 font-semibold">Pestaña del Excel</th>
+            <th class="py-2.5 px-4 font-semibold text-right">Registros</th>
+            <th class="py-2.5 px-4 font-semibold text-right">Columnas</th>
+            <th class="py-2.5 px-4 font-semibold">Rango Fechas</th>
+            <th class="py-2.5 px-4 font-semibold">Campos Detectados</th>
+            <th class="py-2.5 px-4 font-semibold text-right">Detalle</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for h in analisis.hojas %}
+          <tr class="h-11 border-b border-white/10 hover:bg-[#303844]/40">
+            <td class="py-2 px-4 text-[15px] font-semibold text-[#F0F2F5]">{{ h.nombre }}</td>
+            <td class="py-2 px-4 text-[15px] text-right font-mono tabular-nums text-[#7DD9A5]">{{ h.total_registros }}</td>
+            <td class="py-2 px-4 text-[15px] text-right font-mono tabular-nums text-[#C4CBD4]">{{ h.total_columnas }}</td>
+            <td class="py-2 px-4 text-[15px] text-[#ADB6C2] tabular-nums whitespace-nowrap">
+              {% if h.fecha_desde %}
+                {{ h.fecha_desde }}{% if h.fecha_hasta and h.fecha_hasta != h.fecha_desde %} → {{ h.fecha_hasta }}{% endif %}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td class="py-2 px-4 text-[15px] text-[#C4CBD4] truncate max-w-[360px]" title="{{ h.cabeceras | join(', ') }}">
+              {{ h.cabeceras[:5] | join(', ') }}{% if h.cabeceras | length > 5 %}…{% endif %}
+            </td>
+            <td class="py-2 px-4 text-right whitespace-nowrap">
+              <button
+                type="button"
+                hx-get="/api/v1/datos-personales/panel?archivo_id={{ archivo_activo.id }}&hoja={{ h.nombre | urlencode }}&pagina=1"
+                hx-target="#panel-datos-personales"
+                hx-swap="outerHTML"
+                class="h-8 px-3 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#F2CC7D] cursor-pointer"
+              >
+                Abrir
+              </button>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% elif hoja_activa %}
+    <!-- Vista Paginada de una pestaña concreta (10 filas/página) -->
+    {% if filas_pagina %}
+    {% set cols_visibles = hoja_activa.cabeceras[:8] %}
+    <div class="bg-[#1A1D23] border border-white/10 rounded-lg">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-white/15 text-[15px] text-[#ADB6C2]">
+            {% for col in cols_visibles %}
+            <th class="py-2.5 px-3 font-semibold truncate max-w-[180px]" title="{{ col }}">{{ col }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for fila in filas_pagina %}
+          <tr class="h-11 border-b border-white/10 hover:bg-[#303844]/40">
+            {% for val in fila[:8] %}
+            <td class="py-2 px-3 text-[15px] text-[#F0F2F5] truncate max-w-[220px]" title="{{ val }}">
+              {{ val if val else '—' }}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-4 pt-1">
+      <p class="text-[15px] text-[#ADB6C2] tabular-nums">
+        {{ total_filas_filtradas }} registros · Pág. {{ pagina }}/{{ total_paginas }}
+        {% if hoja_activa.cabeceras | length > 8 %} · Mostrando 8/{{ hoja_activa.cabeceras | length }} cols{% endif %}
+      </p>
+      <div class="flex items-center gap-2">
+        {% if pagina > 1 %}
+        <button
+          type="button"
+          hx-get="/api/v1/datos-personales/panel?archivo_id={{ archivo_activo.id }}&hoja={{ hoja_seleccionada | urlencode }}&q={{ q | urlencode }}&pagina={{ pagina - 1 }}"
+          hx-target="#panel-datos-personales"
+          hx-swap="outerHTML"
+          class="h-10 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#F0F2F5] cursor-pointer"
+        >
+          Anterior
+        </button>
+        {% endif %}
+        {% if pagina < total_paginas %}
+        <button
+          type="button"
+          hx-get="/api/v1/datos-personales/panel?archivo_id={{ archivo_activo.id }}&hoja={{ hoja_seleccionada | urlencode }}&q={{ q | urlencode }}&pagina={{ pagina + 1 }}"
+          hx-target="#panel-datos-personales"
+          hx-swap="outerHTML"
+          class="h-10 px-4 rounded-lg bg-[#2B333E] hover:bg-[#36404E] border border-white/20 text-[15px] font-medium text-[#F0F2F5] cursor-pointer"
+        >
+          Siguiente
+        </button>
+        {% endif %}
+      </div>
+    </div>
+    {% else %}
+    <p class="text-[15px] text-[#ADB6C2] bg-[#1A1D23] border border-white/10 rounded-lg p-5">
+      No hay registros que coincidan con el filtro en esta pestaña.
+    </p>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% else %}
+  <!-- Estado inicial: solicitando el archivo Excel multi-pestaña -->
+  <section class="bg-[#20252C] border border-white/10 rounded-xl p-8 text-center space-y-3">
+    <h2 class="text-xl font-semibold text-[#F0F2F5]">Sube tu fichero Excel de Datos Personales</h2>
+    <p class="text-[15px] text-[#C4CBD4] max-w-2xl mx-auto">
+      Cuando solicitas tus datos personales en Binance recibes un archivo <strong class="text-[#F0F2F5]">.xlsx</strong> con múltiples pestañas. Súbelo arriba para archivarlo con huella SHA-256 y generar aquí un informe simplificado pestaña por pestaña y descargable en HTML.
+    </p>
+  </section>
+  {% endif %}
+</div>

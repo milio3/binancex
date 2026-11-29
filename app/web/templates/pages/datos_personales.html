@@ -1,0 +1,58 @@
+{% extends "layouts/base.html" %}
+{% block title %}Datos Personales Binance — BinanceX{% endblock %}
+
+{% block content %}
+<section class="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+  <div>
+    <h1 class="text-[28px] font-bold tracking-tight text-[#F0F2F5] leading-tight">
+      Datos Personales Binance (Excel)
+    </h1>
+    <p class="text-[15px] text-[#C4CBD4]">
+      Custodia SHA-256 e informe simplificado por pestañas de tu archivo Excel de Datos Personales.
+    </p>
+  </div>
+
+  <!-- Subida rápida en una línea con botón-progreso integrado -->
+  <form
+    x-data="{ subiendo: false }"
+    hx-post="/api/v1/datos-personales/subir"
+    hx-encoding="multipart/form-data"
+    hx-target="#panel-datos-personales"
+    hx-swap="outerHTML"
+    x-on:htmx:before-request="subiendo = true"
+    x-on:htmx:after-request="subiendo = false"
+    class="flex flex-wrap items-center gap-3 bg-[#20252C] border border-white/10 rounded-xl p-3"
+  >
+    <input
+      id="archivo_datos_personales"
+      name="archivo"
+      type="file"
+      accept=".xlsx,.xlsm"
+      required
+      aria-label="Seleccionar archivo Excel de Datos Personales de Binance"
+      class="h-11 px-2 py-1.5 rounded-lg bg-[#1A1D23] border border-white/15 text-[15px] text-[#F0F2F5] max-w-[360px] file:mr-3 file:h-8 file:px-3 file:rounded-md file:border file:border-white/20 file:bg-[#2B333E] file:text-[#F0F2F5] file:font-medium file:cursor-pointer"
+    />
+    <button
+      type="submit"
+      x-bind:disabled="subiendo"
+      class="relative overflow-hidden inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg text-[15px] font-semibold shadow-sm transition-all cursor-pointer shrink-0"
+      x-bind:class="subiendo
+        ? 'bg-[#1A1D23] border border-[#8AB4F8]/50 text-[#F0F2F5] cursor-wait'
+        : 'bg-[#8AB4F8] hover:bg-[#A6C7FF] active:scale-[0.98] text-[#171A1F]'"
+    >
+      <span
+        x-show="subiendo"
+        x-cloak
+        class="absolute inset-y-0 left-0 w-2/3 bg-[#8AB4F8]/25 animate-pulse"
+        aria-hidden="true"
+      ></span>
+      <svg x-show="!subiendo" class="relative z-10 w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+      </svg>
+      <span class="relative z-10" x-text="subiendo ? 'Analizando Excel...' : 'Cargar Excel (.xlsx)'"></span>
+    </button>
+  </form>
+</section>
+
+{% include "fragments/panel_datos_personales.html" %}
+{% endblock %}

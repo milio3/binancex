@@ -769,13 +769,107 @@ def test_claves_api_web_tab_huecos_y_balance_earn_y_trading(
         feb_graf = next(d for d in bal["datos_grafica"] if d["etiqueta"].startswith("Feb"))
         assert feb_graf["alt_balance_pct"] == 100.0
 
-    # 4. Filtros útiles en /balance y /api/v1/informes/balance-analitica (tipo y solo_saldo)
+    # 4. Filtros útiles en /balance y /api/v1/informes/balance-analitica (tipo y solo_saldo, sin select de divisa y color ámbar)
     r_bal_page = client.get("/balance")
     assert r_bal_page.status_code == 200
     assert 'name="tipo"' in r_bal_page.text
     assert 'name="solo_saldo"' in r_bal_page.text
+    assert 'name="divisa"' not in r_bal_page.text
+    assert "text-[#F2CC7D]" in r_bal_page.text
     assert "Limpiar filtros" in r_bal_page.text
 
     r_trading = client.get("/api/v1/informes/balance-analitica?anio=2025&tipo=TRADING&solo_saldo=true")
     assert r_trading.status_code == 200
     assert "Resultado Neto FIFO" in r_trading.text
+
+
+def test_pestana_datos_personales_excel_multipestana_y_mes_a_mes_12_filas(
+    entorno_aislado: dict[str, object],
+) -> None:
+    """Verifica /datos-personales con Excel multi-pestaña, descarga HTML simplificada y Mes a Mes a 12 filas."""
+    import io
+    from openpyxl import Workbook
+    from app.api.v1.informes import construir_contexto_balance_analitica
+
+    client = entorno_aislado["client"]
+    SessionLocal = entorno_aislado["session_factory"]
+
+    # 1. Mes a Mes pagina a 12 filas
+    csv_13_meses = "\n".join(
+        ["User_ID,UTC_Time,Account,Operation,Coin,Change,Remark"]
+        + [f"1,2024-{m:02d}-10 10:00:00,Spot,Deposit,EUR,10,SEPA" for m in range(1, 13)]
+        + ["1,2025-01-10 10:00:00,Spot,Deposit,EUR,10,SEPA"]
+    ).encode("utf-8")
+    assert (
+        client.post(
+            "/api/v1/ingesta/csv",
+            files={"archivos": ("trece_meses.csv", csv_13_meses, "text/csv")},
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/proceso/recalcular", data={"sin_red": "true"}).status_code == 200
+    with SessionLocal() as db:
+        ctx_bal = construir_contexto_balance_analitica(db)
+        assert ctx_bal["p_meses"]["tamano"] == 12
+        assert len(ctx_bal["p_meses"]["registros"]) == 12
+        assert ctx_bal["p_meses"]["total_paginas"] >= 2
+
+    # 2. Vista /datos-personales en menú y estado vacío inicial
+    r_vacio = client.get("/datos-personales")
+    assert r_vacio.status_code == 200
+    assert "Datos Personales" in r_vacio.text
+    assert "Sube tu fichero Excel de Datos Personales" in r_vacio.text
+
+    # 3. Subir archivo inválido devuelve aviso controlado en HTMX o 400 en API
+    r_err = client.post(
+        "/api/v1/datos-personales/subir",
+        files={"archivo": ("invalido.xlsx", b"no-es-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    assert r_err.status_code == 400
+
+    # 4. Generar Excel multi-pestaña válido y subirlo por HTMX
+    wb = Workbook()
+    ws1 = wb.active
+    ws1.title = "Perfil KYC"
+    ws1.append(["Campo", "Valor", "Fecha Registro"])
+    ws1.append(["Pais", "ES", "2021-03-10 12:00:00"])
+    ws1.append(["Nivel KYC", "Verificado", "2021-03-11 09:30:00"])
+
+    ws2 = wb.create_sheet("Actividad")
+    ws2.append(["Fecha", "Moneda", "Cantidad", "IP"])
+    ws2.append(["2024-05-01 08:00:00", "BTC", 0.00000032, "192.0.2.1"])
+    ws2.append(["2024-06-15 18:10:00", "EUR", 500.0, "192.0.2.2"])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    wb.close()
+
+    r_up = client.post(
+        "/api/v1/datos-personales/subir",
+        files={
+            "archivo": (
+                "binance_datos_personales.xlsx",
+                buf.getvalue(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
+        headers={"HX-Request": "true"},
+    )
+    assert r_up.status_code == 200
+    assert "binance_datos_personales.xlsx" in r_up.text
+    assert "Resumen Simplificado" in r_up.text
+    assert "Perfil KYC (2)" in r_up.text
+    assert "Actividad (2)" in r_up.text
+
+    # 5. Consultar pestaña Actividad con filtro y formato sin notación científica
+    r_hoja = client.get("/api/v1/datos-personales/panel?hoja=Actividad&q=BTC&pagina=1")
+    assert r_hoja.status_code == 200
+    assert "0.00000032" in r_hoja.text
+    assert "E-7" not in r_hoja.text
+
+    # 6. Descargar Informe Simplificado HTML
+    r_html = client.get("/api/v1/datos-personales/descargar/html")
+    assert r_html.status_code == 200
+    assert "Informe Simplificado · Datos Personales Binance" in r_html.text
+    assert "Perfil KYC" in r_html.text
+    assert "Europe/Madrid" not in r_html.text
