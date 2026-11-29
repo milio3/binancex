@@ -118,5 +118,5 @@ binancex/
 ├── iniciar.bat        # Lanzador directo con doble clic en Windows
 ├── .env.example       # Plantilla limpia de variables de entorno
 ├── pyproject.toml     # Definición del proyecto y dependencias (v1.0.0)
-└── requirements.txt   # Dependencias fijadas para Docker / instalación estándar
+└── requirements.txt   # Dependencias fijadas para instalación estándar con pip
 ```
